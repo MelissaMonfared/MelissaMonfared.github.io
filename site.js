@@ -586,7 +586,8 @@
     ['2025', 'MSc Data Science at LSE'],
     ['2025', 'Teaching assistant at K. N. Toosi'],
     ['2025', 'Data science researcher at Trilemma, my MSc capstone project run jointly with LSE'],
-    ['2026', 'Research assistant, LSE Statistics']
+    ['2026', 'Research assistant, LSE Statistics'],
+    ['2026', 'Graduated from the LSE MSc with Distinction']
   ];
   var ROLES = [
     ['2023 to 2025', 'Data analyst, Tanin Print'],
