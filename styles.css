@@ -417,15 +417,3 @@ main { border-top: 1px solid var(--color-line); padding-top: 40px; }
 @media (prefers-reduced-motion: reduce) { .js .nav-wrap { animation: none; } }
 .title-link + .code-chip { margin-left: 4px; }
 
-/* Distinction */
-.honour-chip { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; padding: 2px 10px 2px 7px; border-radius: 999px;
-  font: 600 0.72rem/1.6 var(--font-sans); letter-spacing: 0.02em; color: #8a5a00; vertical-align: 3px;
-  background: linear-gradient(135deg, #fff7df 0%, #fde6ad 100%); border: 1px solid #f0d28a; box-shadow: 0 3px 10px -5px rgba(190,130,0,0.5); }
-.honour-chip svg { width: 13px; height: 13px; color: #e0a21f; flex: none; }
-.honour-chip::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; transform: skewX(-20deg);
-  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.85), rgba(255,255,255,0)); animation: honour-shine 4.5s ease-in-out 1.2s infinite; }
-@keyframes honour-shine { 0%, 70% { left: -60%; } 100% { left: 130%; } }
-@media (prefers-reduced-motion: reduce) { .honour-chip::after { animation: none; display: none; } }
-.site-tagline .tag-row { display: block; }
-.site-tagline .tag-row + .tag-row { margin-top: 3px; }
-.site-tagline .honour-chip { vertical-align: 2px; }
