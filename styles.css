@@ -1110,3 +1110,6 @@ h1.part-title { display: flex; align-items: center; gap: 14px; font-family: var(
 @media (max-width: 760px) { .skill-grid.is-atlas, :root[data-theme="dark"] .skill-grid.is-atlas { column-count: 1; } }
 @media (prefers-reduced-motion: reduce) { .skill-dist li, .skill-grid.is-atlas .skill-chips .chip, .skill-ring .sr-val { transition: none; } }
 @media print { .skill-dist { display: none; } .skill-grid.is-atlas .skill-chips .chip { opacity: 1; transform: none; } }
+
+/* the work experience toys get a little more room */
+#cv .viz3d.proj-viz { height: 168px; }

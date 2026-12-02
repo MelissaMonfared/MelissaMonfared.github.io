@@ -1200,7 +1200,9 @@
   var STEP_LABELS = { 1: ['Sep 2025', 'TA, Entrepreneurship and Business Planning'], 3: ['Jan 2026', 'TA, Stochastic Processes (graduate)'] };
   var SKILLS = ['Statistical methods', 'Programming', 'Modelling and machine learning', 'Model evaluation',
     'Analytics and reporting', 'Data engineering', 'Big data and cloud', 'Visualisation and communication',
-    'Soft skills', 'Certifications'];
+    'Soft skills', 'Certifications', 'AI products and design'];
+  var SKILL_C = ['#3a9aa8', '#4f86d1', '#d9822b', '#2f9a6f', '#c98f12', '#d0694f', '#3d93c9', '#0f8b8d', '#5f9a3f', '#c4454f', '#7a5fd0'];
+  var SKILL_N = [12, 6, 13, 10, 9, 7, 5, 10, 14, 10, 8];
 
   /* ------------------------------------------------------------------ scene definitions */
   var SCENES = {
@@ -1390,18 +1392,32 @@
     },
 
     experience: {
-      yaw: 0, pitch: 0.82, sway: 0.2, spanX: 3.0, spanY: 2.75, offY: -0.02,
-      init: function (s) { s.t0 = null; },
+      pitch: 0.72, spanX: 3.0, spanY: 2.6,
+      init: function (s) { s.t0 = null; s.l0 = null; },
       click: function (s, e) { s.t0 = e.t; },
       build: function (s, api) {
-        var it = [], base = s.t0 != null ? api.t - s.t0 : api.age, floor = -0.62;
-        it.push({ k: 'poly', layer: 0, pts: [[-1.1, floor, -0.72], [1.05, floor, -0.72], [1.05, floor, 0.64], [-1.1, floor, 0.64]], fill: 'rgba(217,227,238,0.35)', stroke: rgba(LINE, 0.8) });
-        for (var r = 0; r < 3; r++) {
-          for (var i = 0; i < 4; i++) {
-            var h = 0.3 + 0.2 * r + 0.16 * i, g = REDUCED ? 1 : backOut((base - (r * 4 + i) * 60) / 800);
-            var x0 = -0.95 + i * 0.5, z0 = 0.24 - r * 0.42;
-            it.push({ k: 'box', min: [x0, floor, z0], max: [x0 + 0.34, floor + Math.max(0.01, h * g), z0 + 0.3], c: CYC(r), a: 0.96, id: 'r' + r, label: ROLES[r] });
+        var it = [], base = s.t0 != null ? api.t - s.t0 : api.age, floor = -0.62, t = REDUCED ? 0 : api.t, r, i;
+        kStage(it, -1.2, 1.15, -0.82, 0.74, floor);
+        // a little skyline, one street per role, with windows that light up
+        for (r = 0; r < 3; r++) {
+          for (i = 0; i < 4; i++) {
+            var h = 0.3 + 0.2 * r + 0.16 * i, g = REDUCED ? 1 : backOut((base - (r * 4 + i) * 60) / 800), x0 = -0.95 + i * 0.5, z0 = 0.24 - r * 0.42, hh = Math.max(0.01, h * g);
+            it.push({ k: 'box', min: [x0, floor, z0], max: [x0 + 0.34, floor + hh, z0 + 0.3], c: CYC(r), a: 0.97, id: 'r' + r, label: ROLES[r] });
+            if (g > 0.95) for (var wy = floor + 0.1; wy < floor + hh - 0.06; wy += 0.13) {
+              for (var wx = 0; wx < 2; wx++) {
+                var tw = REDUCED ? 0.8 : 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.002 + r * 2.1 + i * 1.3 + wy * 9 + wx * 2.7));
+                it.push({ k: 'pt', layer: 2, p: [x0 + 0.1 + wx * 0.14, wy, z0 + 0.302], r: 1.6, pal: P3('#fff1b8'), a: tw, flat: true });
+              }
+            }
           }
+        }
+        // and a spark that walks through them, from the first role to the latest
+        if (!REDUCED) {
+          var P = [[-1.08, floor + 0.02, -0.66], [1.02, floor + 0.02, -0.66], [1.02, floor + 0.02, -0.24], [-1.08, floor + 0.02, -0.24], [-1.08, floor + 0.02, 0.18], [1.02, floor + 0.02, 0.18], [1.02, floor + 0.02, 0.64]];
+          var u = (api.t * 0.00012) % 1, seg = u * (P.length - 1), si = Math.floor(seg), head = lerp3(P[si], P[si + 1], seg - si), trail = [];
+          for (var q = 0; q <= 10; q++) { var uq = Math.max(0, u - 0.08 * (1 - q / 10)), sq = uq * (P.length - 1), sqi = Math.floor(sq); trail.push(lerp3(P[sqi], P[Math.min(P.length - 1, sqi + 1)], sq - sqi)); }
+          kBeam(it, trail, '#7fd1ff', 0.8, 1.6, 3);
+          it.push({ k: 'pt', layer: 4, p: head, r: 3.2, pal: P3('#bfe7ff'), hl: 0.8 });
         }
         return it;
       }
@@ -1504,31 +1520,41 @@
     },
 
     skills: {
-      yaw: 0, pitch: 0.25, spin: 0.00012, sway: 0, spanX: 3.1, spanY: 1.7,
+      pitch: 0.3, spanX: 3.2, spanY: 1.8,
       init: function (s) {
-        var r = rng(9), N = [];
-        for (var i = 0; i < SKILLS.length; i++) {
-          var th = i / SKILLS.length * 6.283 + (r() - 0.5) * 0.4, rad = 0.75 + r() * 0.55;
-          N.push([Math.cos(th) * rad, (r() - 0.5) * 0.9, Math.sin(th) * rad * 0.8]);
+        var r = rng(9), n = SKILLS.length;
+        s.H = []; s.S = []; s.dust = [];
+        for (var i = 0; i < n; i++) {
+          var th = i / n * 6.2832 - Math.PI / 2 + (r() - 0.5) * 0.25, rx = 1.02 + r() * 0.2, rz = 0.5 + r() * 0.12;
+          s.H.push({ p: [Math.cos(th) * rx, (r() - 0.5) * 0.46, Math.sin(th) * rz], ph: r() * 6.28, c: SKILL_C[i] });
+          for (var k = 0; k < SKILL_N[i]; k++) s.S.push({ h: i, rad: 0.1 + r() * 0.12, inc: (r() - 0.5) * 1.5, node: r() * 6.28, ph: r() * 6.28, sp: (0.0006 + r() * 0.0008) * (r() < 0.5 ? -1 : 1) });
         }
-        s.N = N; s.E = [];
-        for (var j = 0; j < N.length; j++) s.E.push([j, (j + 1) % N.length]);
-        s.E.push([0, 4]); s.E.push([2, 7]); s.E.push([5, 9]);
-        s.d0 = null; s.dust = [];
-        for (var d = 0; d < 26; d++) s.dust.push([(r() - 0.5) * 2.4, (r() - 0.5) * 1.0, (r() - 0.5) * 1.5]);
+        for (var d = 0; d < 30; d++) s.dust.push({ p: [(r() - 0.5) * 2.8, (r() - 0.5) * 1.2, (r() - 0.5) * 1.4], sp: 0.00004 + r() * 0.00006, ph: r() });
+        s.d0 = null;
       },
       click: function (s, e) { s.d0 = e.t; },
       build: function (s, api) {
-        var it = [], el = s.d0 != null ? api.t - s.d0 : api.age, hv = api.hover, k, i;
-        for (k = 0; k < s.E.length; k++) {
-          var a = s.E[k][0], b = s.E[k][1], f = REDUCED ? 1 : clamp((el - k * 110) / 380, 0, 1);
-          if (f <= 0) continue;
-          var A = s.N[a], B = s.N[b], E2 = [lerp(A[0], B[0], f), lerp(A[1], B[1], f), lerp(A[2], B[2], f)];
-          var on = hv === a || hv === b;
-          it.push({ k: 'ln', a: A, b: E2, col: on ? rgba(NAVY, 0.75) : rgba(LINE, 0.95), w: on ? 1.6 : 1 });
+        var it = [], t = REDUCED ? 0 : api.t, hv = api.hover, i, n = s.H.length;
+        var burst = s.d0 != null && !REDUCED ? Math.exp(-Math.max(0, api.t - s.d0) / 700) : 0;
+        var HP = s.H.map(function (h) { return [h.p[0], h.p[1] + (REDUCED ? 0 : Math.sin(t * 0.0012 + h.ph) * 0.06), h.p[2]]; });
+        // the areas form a ring, with sparks running between neighbours
+        for (i = 0; i < n; i++) {
+          var A = HP[i], B = HP[(i + 1) % n], on = hv === i || hv === (i + 1) % n;
+          it.push({ k: 'ln', a: A, b: B, col: on ? 'rgba(120,170,230,0.9)' : 'rgba(120,160,210,0.42)', w: on ? 1.6 : 1 });
+          if (!REDUCED) { var f = (t * 0.00045 + i * 0.37) % 1; it.push({ k: 'pt', layer: 3, p: lerp3(A, B, f), r: 1.9, pal: palFrom(mix(hex(s.H[i].c), WHITE, 0.55)), a: Math.sin(f * Math.PI) }); }
         }
-        for (i = 0; i < s.N.length; i++) it.push({ k: 'pt', p: s.N[i], r: 3.4 + (i % 3), c: CYC(i), a: pulse(api, i * 2, 0.5), id: i, label: SKILLS[i] });
-        for (i = 0; i < s.dust.length; i++) it.push({ k: 'pt', layer: 0, p: s.dust[i], r: 1, c: 'blue', a: 0.3 + 0.3 * pulse(api, i * 3, 0), flat: true });
+        // each skill is a small moon orbiting its area
+        for (i = 0; i < s.S.length; i++) {
+          var S = s.S[i], H = HP[S.h], hot = hv === S.h, R = S.rad * (1 + (hot ? 0.6 : 0) + 1.1 * burst), th = S.ph + t * S.sp * (hot ? 1.8 : 1);
+          var x = Math.cos(th) * R, z = Math.sin(th) * R, y1 = -z * Math.sin(S.inc), z1 = z * Math.cos(S.inc), cn = Math.cos(S.node), sn = Math.sin(S.node);
+          it.push({ k: 'pt', layer: 2, p: [H[0] + x * cn + z1 * sn, H[1] + y1, H[2] - x * sn + z1 * cn], r: hot ? 2.3 : 1.7, pal: palFrom(mix(hex(s.H[S.h].c), WHITE, 0.3)), a: hot ? 1 : 0.85 });
+        }
+        for (i = 0; i < n; i++) it.push({ k: 'pt', layer: 2, p: HP[i], r: 5.2 + (hv === i ? 1.6 : 0), pal: P3(s.H[i].c), hl: hv === i ? 0.8 : 0, id: i, label: SKILLS[i] });
+        for (i = 0; i < s.dust.length; i++) {
+          var dd = s.dust[i], yy = dd.p[1] + (REDUCED ? 0 : ((t * dd.sp + dd.ph) % 1) * 1.2);
+          if (yy > 0.6) yy -= 1.2;
+          it.push({ k: 'pt', layer: 0, p: [dd.p[0], yy, dd.p[2]], r: 1, pal: P3('#9fb3c8'), a: 0.35, flat: true });
+        }
         return it;
       }
     },
@@ -1699,10 +1725,10 @@
 
   var PROJECT_SCENES = {
     lean: {
-      pitch: 0.14, spanX: 3.5, spanY: 2.1, offY: 0.0, hoverYaw: 0.34, hoverPitch: 0.1,
+      pitch: 0.16, spanX: 3.5, spanY: 2.1,
       init: function (s) {
         s.code = ['theorem bellman_opt', '  (M : MDP S A) :', '  M.V\u22C6 = M.T M.V\u22C6 := by', '  apply fixed_pt_unique', '  exact M.contraction', '  simp [pg_theorem]'];
-        s.lc = ['#1f6f9f', '#4b5c72', '#0f8b8d', '#1f6f9f', '#1f6f9f', '#1f6f9f'];
+        s.lc = ['#7cc4ff', '#a9b8cc', '#7ee2b8', '#ffd479', '#ffd479', '#ffd479'];
         s.N = [[0.35, 0.1, 0], [0.9, 0.42, -0.15], [1.45, 0.04, 0], [0.9, -0.36, 0.12]];
         s.E = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]];
         var R = [0.1, 0.5, 1.0, 0.2], V = [0, 0, 0, 0], succ = [[], [], [], []], k, a;
@@ -1712,63 +1738,79 @@
         var top = Math.max.apply(null, s.V[8]);
         s.V = s.V.map(function (row) { return row.map(function (v) { return v / top; }); });
         s.pol = succ.map(function (list) { return list.reduce(function (best, b) { return s.V[8][b] > s.V[8][best] ? b : best; }, list[0]); });
-        s.p0 = null;
+        s.p0 = null; s.l0 = null;
       },
-      show: show0,
+      tap: function (s, e) { s.l0 = e.t; },
       build: function (s, api) {
-        var el = startPlay(s, api), it = [], i, LT = 560, nL = s.code.length, total = nL * LT + 2800;
-        if (el > total) { if (api.hovering) { s.p0 = api.t; el = 0; } else el = total; }
-        var x0 = -1.72, x1 = -0.02, y0 = -0.52, y1 = 0.56;
-        it.push({ k: 'poly', layer: 0, pts: [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], fill: 'rgba(255,255,255,0.97)', stroke: 'rgba(160,175,200,0.85)', sw: 1 });
-        it.push({ k: 'poly', layer: 0, zb: 1, pts: [[x0, y1 - 0.12, 0], [x1, y1 - 0.12, 0], [x1, y1, 0], [x0, y1, 0]], fill: '#dbeefa' });
-        ['#ff8a80', '#ffd166', '#7bd389'].forEach(function (c, k) { it.push({ k: 'pt', layer: 1, p: [x0 + 0.08 + k * 0.08, y1 - 0.06, 0.01], r: 2.6, pal: P3(c) }); });
-        it.push({ k: 'poly', layer: 1, pts: [[x1 - 0.74, y1 - 0.105, 0.01], [x1 - 0.05, y1 - 0.105, 0.01], [x1 - 0.05, y1 - 0.015, 0.01], [x1 - 0.74, y1 - 0.015, 0.01]], fill: '#1f6f9f' });
-        it.push({ k: 'txt', layer: 3, p: [x1 - 0.395, y1 - 0.06, 0.02], text: 'MDP.lean', size: 7, weight: 700, col: '#ffffff' });
+        var LT = 560, nL = s.code.length, total = nL * LT + 3600, LOOP = total + 900, fl = -0.62, i;
+        var el = kLoop(s, api, LOOP, total - 300), it = [], out = !REDUCED && el > total ? kPh(el, total, LOOP) : 0, vis = 1 - out;
+        kStage(it, -1.92, 1.86, -0.44, 0.44, fl);
+        // a dark editor window standing on the stage
+        var x0 = -1.76, x1 = -0.06, y0 = fl + 0.1, y1 = 0.58, MONO = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
+        it.push({ k: 'box', min: [x0 + 0.5, fl, -0.12], max: [x1 - 0.5, y0, -0.04], pal: P3('#2b3a52') });
+        it.push({ k: 'box', min: [x0, y0, -0.06], max: [x1, y1, -0.02], pal: P3('#1a2942') });
+        it.push({ k: 'poly', layer: 1, pts: [[x0, y0, -0.019], [x1, y0, -0.019], [x1, y1, -0.019], [x0, y1, -0.019]], fill: '#13213a', stroke: 'rgba(124,196,255,0.35)', sw: 1 });
+        it.push({ k: 'poly', layer: 1, zb: 0.001, pts: [[x0, y1 - 0.12, -0.018], [x1, y1 - 0.12, -0.018], [x1, y1, -0.018], [x0, y1, -0.018]], fill: '#1d3050' });
+        ['#ff8a80', '#ffd166', '#7bd389'].forEach(function (c, k) { it.push({ k: 'pt', layer: 2, p: [x0 + 0.08 + k * 0.08, y1 - 0.06, -0.01], r: 2.6, pal: P3(c), flat: true }); });
+        it.push({ k: 'poly', layer: 2, pts: [[x1 - 0.72, y1 - 0.105, -0.012], [x1 - 0.05, y1 - 0.105, -0.012], [x1 - 0.05, y1 - 0.015, -0.012], [x1 - 0.72, y1 - 0.015, -0.012]], fill: '#2f6db0' });
+        it.push({ k: 'txt', layer: 3, p: [x1 - 0.385, y1 - 0.06, -0.01], text: 'MDP.lean', size: 7, weight: 700, col: '#ffffff' });
+        var hub = [0.9, 0.03, 0];
         for (i = 0; i < nL; i++) {
           var f = REDUCED ? 1 : clamp((el - i * LT) / (LT * 0.75), 0, 1);
           if (f <= 0) continue;
-          var ly = y1 - 0.21 - i * 0.135, txt = s.code[i].slice(0, Math.max(1, Math.round(s.code[i].length * f)));
-          it.push({ k: 'txt', layer: 2, p: [x0 + 0.07, ly, 0.01], text: txt, size: 8.2, weight: 500, col: s.lc[i], align: 'left', family: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' });
-          var ck = REDUCED ? 1 : clamp((el - i * LT - LT * 0.8) / 220, 0, 1);
+          var ly = y1 - 0.2 - i * 0.118, chars = Math.max(1, Math.round(s.code[i].length * f)), txt = s.code[i].slice(0, chars);
+          it.push({ k: 'txt', layer: 3, p: [x0 + 0.07, ly, -0.01], text: txt, size: 8, weight: 500, col: s.lc[i], align: 'left', family: MONO, alpha: vis });
+          if (!REDUCED && f < 1 && Math.floor(api.t / 260) % 2 === 0) {
+            var cx = x0 + 0.075 + chars * 0.054;
+            it.push({ k: 'ln', layer: 3, a: [cx, ly - 0.045, -0.01], b: [cx, ly + 0.045, -0.01], col: '#e6f2ff', w: 1.3 });
+          }
+          var ck = REDUCED ? 1 : clamp((el - i * LT - LT * 0.8) / 240, 0, 1);
           if (ck > 0) {
-            it.push({ k: 'pt', layer: 2, p: [x1 - 0.09, ly, 0.02], r: 5 * backOut(ck), pal: P3('#22c55e') });
-            it.push({ k: 'txt', layer: 3, p: [x1 - 0.09, ly, 0.03], text: '\u2713', size: 8, weight: 700, col: '#ffffff', alpha: ck });
+            var tp = [x1 - 0.1, ly, -0.01];
+            kBadge(it, tp, '#22a06b', 'tick', ck * vis, 4.8 * (0.6 + 0.4 * backOut(ck)));
+            var sp = REDUCED ? 1 : clamp((el - i * LT - LT * 0.8) / 700, 0, 1);
+            if (sp > 0 && sp < 1) {
+              var path = kArc(tp, hub, 0.28, 16), part = kPart(path, ease(sp));
+              kBeam(it, part, '#22a06b', (1 - sp) * 0.9, 1.3, 4);
+              it.push({ k: 'pt', layer: 5, p: part[part.length - 1], r: 2.6, pal: P3('#7ee2b8'), a: 1 - sp * 0.5 });
+            }
           }
         }
-        var qed = REDUCED ? 1 : clamp((el - nL * LT) / 400, 0, 1);
-        if (qed > 0) it.push({ k: 'txt', layer: 4, p: [x1 - 0.32, y0 + 0.09, 0.03], text: 'QED \u220E', size: 10.5, weight: 700, col: '#1f6f9f', alpha: qed });
-        it.push({ k: 'txt', layer: 4, p: [(x0 + x1) / 2, y0 - 0.14, 0], text: '32 machine-checked lemmas and theorems', size: 9, weight: 600, col: '#15803d' });
-        var sweep = REDUCED ? 8 : Math.min(8, Math.floor(el / 450)), Vs = s.V[sweep];
+        var qed = REDUCED ? 1 : clamp((el - nL * LT) / 400, 0, 1) * vis;
+        kChip(it, [x1 - 0.34, y0 + 0.11, 0], 'QED \u220E', '#22a06b', qed, 8.5);
+        // the MDP the proof is about, with values filling in and the best policy lighting up
+        var sweep = REDUCED ? 8 : Math.min(8, Math.floor(el / 450)), Vs = s.V[sweep], conv = sweep >= 8;
         for (i = 0; i < s.E.length; i++) {
-          var A = s.N[s.E[i][0]], B = s.N[s.E[i][1]], best = s.pol[s.E[i][0]] === s.E[i][1] && sweep >= 8;
+          var A = s.N[s.E[i][0]], B = s.N[s.E[i][1]], best = s.pol[s.E[i][0]] === s.E[i][1] && conv;
           var dx = B[0] - A[0], dy = B[1] - A[1], L = Math.sqrt(dx * dx + dy * dy) || 1, nx = -dy / L, ny = dx / L, pts = [];
           for (var k = 0; k <= 12; k++) { var u = 0.14 + 0.72 * k / 12, bow = Math.sin(Math.PI * u) * 0.1; pts.push([A[0] + dx * u + nx * bow, A[1] + dy * u + ny * bow, lerp(A[2], B[2], u)]); }
-          var colE = best ? '#0f8b8d' : 'rgba(150,165,190,0.6)';
-          it.push({ k: 'pl', pts: pts, col: colE, w: best ? 2.2 : 1.2 });
+          if (best) kBeam(it, pts, '#16a3a3', 1, 2, 2); else it.push({ k: 'pl', pts: pts, col: 'rgba(140,165,200,0.6)', w: 1.2 });
           var e2 = pts[12], e1 = pts[10], ux = e2[0] - e1[0], uy = e2[1] - e1[1], ul = Math.sqrt(ux * ux + uy * uy) || 1;
           ux /= ul; uy /= ul;
-          it.push({ k: 'poly', pts: [[e2[0] + ux * 0.05, e2[1] + uy * 0.05, e2[2]], [e2[0] - uy * 0.035, e2[1] + ux * 0.035, e2[2]], [e2[0] + uy * 0.035, e2[1] - ux * 0.035, e2[2]]], fill: colE });
+          it.push({ k: 'poly', layer: 2, pts: [[e2[0] + ux * 0.05, e2[1] + uy * 0.05, e2[2]], [e2[0] - uy * 0.035, e2[1] + ux * 0.035, e2[2]], [e2[0] + uy * 0.035, e2[1] - ux * 0.035, e2[2]]], fill: best ? '#16a3a3' : 'rgba(140,165,200,0.7)' });
         }
-        var RW = ['', '+\u00BD', '+1', ''];
+        var RW = ['', '+\u00BD', '+1', ''], wave = REDUCED ? 1 : ((el % 450) / 450);
         for (i = 0; i < 4; i++) {
-          it.push({ k: 'pt', layer: 2, p: s.N[i], r: 7 + 4 * Vs[i], pal: palFrom(mix(hex('#e3f2fd'), hex('#2a9d8f'), Vs[i])) });
+          it.push({ k: 'pt', layer: 2, p: s.N[i], r: 7 + 4 * Vs[i], pal: palFrom(mix(hex('#e3f2fd'), hex('#2a9d8f'), Vs[i])), hl: conv ? 0.5 : 0 });
+          if (!conv && !REDUCED) kPulse(it, s.N[i], 0.05 + 0.1 * wave, '#2a9d8f', (1 - wave) * 0.8, 'xy');
           if (RW[i]) it.push({ k: 'txt', layer: 5, p: [s.N[i][0] + 0.17, s.N[i][1] + 0.15, s.N[i][2]], text: RW[i], size: 9, weight: 700, col: '#e9a23b' });
         }
-        it.push({ k: 'txt', layer: 5, p: [0.9, 0.72, 0], text: '\u03B8 \u2190 \u03B8 + \u03B1\u2207J(\u03B8)', size: 9.5, weight: 600, col: '#1f6f9f', family: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' });
-        it.push({ k: 'txt', layer: 5, p: [0.9, -0.64, 0], text: 'Bellman updates', size: 9.5, col: '#4b5c72' });
-        if (!REDUCED && sweep >= 8) {
+        it.push({ k: 'txt', layer: 5, p: [0.9, 0.72, 0], text: '\u03B8 \u2190 \u03B8 + \u03B1\u2207J(\u03B8)', size: 9.5, weight: 600, col: '#3d93c9', family: MONO });
+        if (!REDUCED && conv) {
           var ph = (el - 8 * 450) / 650, step = Math.floor(ph), fr = ph - step, cur = 0;
           for (var h = 0; h < step; h++) cur = s.pol[cur];
           var P0 = s.N[cur], P1 = s.N[s.pol[cur]], ag = lerp3(P0, P1, ease(fr));
           ag[1] += 0.2 + 0.18 * Math.sin(Math.PI * fr);
-          it.push({ k: 'pt', layer: 4, p: ag, r: 6.5, pal: P3('#ffd166'), style: 'face' });
+          it.push({ k: 'pt', layer: 4, p: ag, r: 6.5, pal: P3('#ffd166'), style: 'face', a: vis });
         }
+        it.push({ k: 'txt', layer: 6, p: [(x0 + x1) / 2, fl + 0.004, 0.3], text: '32 machine-checked lemmas and theorems', size: 8.5, weight: 700, col: '#2f9e62' });
+        it.push({ k: 'txt', layer: 6, p: [0.9, fl + 0.004, 0.3], text: 'Bellman updates', size: 8.5, weight: 600, col: '#4b5c72' });
         return it;
       }
     },
 
     dca: {
-      pitch: 0.24, spanX: 3.5, spanY: 2.2, offY: 0.0, hoverYaw: 0.34, hoverPitch: 0.1,
+      pitch: 0.26, spanX: 3.5, spanY: 2.2,
       init: function (s) {
         var r = rng(33), v = 0, raw = [], i;
         for (i = 0; i < 24; i++) { v += (r() - 0.5) * 0.2 + 0.05 * Math.sin(i * 0.6); raw.push(v); }
@@ -1776,35 +1818,42 @@
         s.price = raw.map(function (p) { return (p - lo) / (hi - lo); });
         s.cum = [[0, 0]];
         for (i = 0; i < 24; i++) { var buy = clamp(1.7 - s.price[i] * 1.6, 0.25, 1.7); s.cum.push([s.cum[i][0] + 1, s.cum[i][1] + buy]); }
-        s.p0 = null;
+        s.p0 = null; s.l0 = null;
       },
-      show: show0,
+      tap: function (s, e) { s.l0 = e.t; },
       build: function (s, api) {
-        var el = startPlay(s, api), it = [], i, n = 24, stepT = 150, intro = 1500, done = intro + n * stepT, total = done + 2800, floor = -0.58;
-        if (el > total) { if (api.hovering) { s.p0 = api.t; el = 0; } else el = total; }
+        var n = 24, stepT = 150, intro = 1500, done = intro + n * stepT, total = done + 3400, LOOP = total + 800, floor = -0.58, i;
+        var el = kLoop(s, api, LOOP, total - 100), it = [], vis = 1 - (!REDUCED && el > total ? kPh(el, total, LOOP) : 0);
         var run = Math.max(0, el - intro), k = REDUCED ? n : Math.min(n, Math.floor(run / stepT)), fr = REDUCED ? 1 : clamp((run - k * stepT) / stepT, 0, 1);
+        kStage(it, -1.8, 1.94, -0.5, 0.42, floor);
         function X(j) { return -1.55 + j * 0.088; }
-        function Y(j) { return -0.25 + s.price[j] * 0.75; }
-        it.push({ k: 'poly', layer: 0, pts: [[-1.62, -0.4, -0.3], [0.55, -0.4, -0.3], [0.55, 0.62, -0.3], [-1.62, 0.62, -0.3]], fill: 'rgba(255,255,255,0.88)', stroke: 'rgba(200,210,225,0.9)', sw: 1 });
-        var all = [], seen = [];
-        for (i = 0; i < n; i++) { all.push([X(i), Y(i), -0.28]); if (i <= k) seen.push([X(i), Y(i), -0.28]); }
-        it.push({ k: 'pl', layer: 1, pts: all, col: 'rgba(247,147,26,0.22)', w: 1.4 });
-        if (seen.length > 1 && el > intro) it.push({ k: 'pl', layer: 1, pts: seen, col: '#f7931a', w: 2 });
-        if (el > intro) for (i = 0; i <= Math.min(k, n - 1); i++) {
-          if (s.price[i] < 0.3) it.push({ k: 'pt', layer: 2, p: [X(i), Y(i), -0.27], r: 3, pal: P3('#22c55e') });
-          else if (s.price[i] > 0.8) it.push({ k: 'pt', layer: 2, p: [X(i), Y(i), -0.27], r: 3, pal: P3('#ef4444') });
+        function Y(j) { return -0.22 + s.price[j] * 0.72; }
+        var px0 = -1.64, px1 = 0.56, py0 = -0.4, py1 = 0.62, pz = -0.3;
+        it.push({ k: 'box', min: [px0 + 0.8, floor, pz - 0.06], max: [px1 - 0.8, py0, pz - 0.02], pal: P3('#c9d6e4') });
+        it.push({ k: 'poly', layer: 0, pts: [[px0, py0, pz], [px1, py0, pz], [px1, py1, pz], [px0, py1, pz]], fill: 'rgba(255,255,255,0.95)', stroke: 'rgba(190,205,222,0.95)', sw: 1 });
+        for (i = 1; i < 4; i++) it.push({ k: 'ln', layer: 0, zb: 1, a: [px0 + 0.04, py0 + i * 0.255, pz + 0.004], b: [px1 - 0.04, py0 + i * 0.255, pz + 0.004], col: 'rgba(190,205,222,0.55)' });
+        var all = [], seen = [], area = [];
+        for (i = 0; i < n; i++) { all.push([X(i), Y(i), pz + 0.02]); if (i <= k) seen.push([X(i), Y(i), pz + 0.02]); }
+        it.push({ k: 'pl', layer: 1, pts: all, col: 'rgba(247,147,26,0.2)', w: 1.4 });
+        if (seen.length > 1 && el > intro) {
+          area = seen.slice(); area.push([seen[seen.length - 1][0], py0 + 0.02, pz + 0.01]); area.push([seen[0][0], py0 + 0.02, pz + 0.01]);
+          it.push({ k: 'pl', layer: 1, pts: area, closed: true, fill: 'rgba(247,147,26,0.12)' });
+          kBeam(it, seen, '#f7931a', vis, 2, 2);
         }
-        if (k < n && el > intro) it.push({ k: 'ln', layer: 2, a: [X(k), -0.4, -0.27], b: [X(k), 0.62, -0.27], col: 'rgba(31,111,159,0.6)', w: 1.2, dash: [3, 3] });
-        [['on-chain', '#3d93c9'], ['institutional', '#e9a23b'], ['prediction markets', '#2a9d8f']].forEach(function (src, si) {
-          var sx = [-1.66, -0.98, 0.0][si], on = REDUCED ? 1 : clamp((el - si * 180) / 300, 0, 1);
-          it.push({ k: 'pt', layer: 4, p: [sx, 0.76, -0.3], r: 3.2, pal: P3(src[1]), a: on });
-          it.push({ k: 'txt', layer: 5, p: [sx + 0.06, 0.76, -0.3], text: src[0], size: 7.5, weight: 600, col: '#4b5c72', align: 'left', alpha: on });
+        if (el > intro) for (i = 0; i <= Math.min(k, n - 1); i++) {
+          if (s.price[i] < 0.3) it.push({ k: 'pt', layer: 3, p: [X(i), Y(i), pz + 0.03], r: 3.2, pal: P3('#22c55e'), hl: i === k ? 0.8 : 0 });
+          else if (s.price[i] > 0.8) it.push({ k: 'pt', layer: 3, p: [X(i), Y(i), pz + 0.03], r: 3.2, pal: P3('#ef4444'), hl: i === k ? 0.8 : 0 });
+        }
+        if (k < n && el > intro) kBeam(it, [[X(k), py0 + 0.02, pz + 0.025], [X(k), py1 - 0.02, pz + 0.025]], '#4fa3e0', 0.6, 1, 3);
+        [['on-chain', '#2f7fb8', -1.3], ['institutional', '#a87412', -0.6], ['prediction markets', '#1f8a7a', 0.22]].forEach(function (src, si) {
+          kChip(it, [src[2], py1 + 0.13, pz], src[0], src[1], (REDUCED ? 1 : clamp((el - si * 180) / 300, 0, 1)) * vis, 7.5);
         });
+        // a look-ahead bug gets caught early on
         if (!REDUCED && el < intro + 400) {
-          var bf = clamp(el / 1100, 0, 1), bi = Math.min(n - 1, Math.floor(bf * 7)), bxy = [lerp(X(0), X(7), bf), lerp(Y(0), Y(7), bf) + 0.06, -0.26];
+          var bf = clamp(el / 1100, 0, 1), bxy = [lerp(X(0), X(7), bf), lerp(Y(0), Y(7), bf) + 0.06, pz + 0.04];
           var caught = el > 1100, fade = caught ? clamp(1 - (el - 1100) / 700, 0, 1) : 1;
-          it.push({ k: 'sprite', layer: 5, p: bxy, size: 5.5, a: fade, t: el, draw: function (ctx, x, y, kk, o) {
-            var R2 = o.size * kk; ctx.save(); ctx.globalAlpha = o.a; ctx.translate(x, y);
+          it.push({ k: 'sprite', layer: 5, p: bxy, size: 5.5, a: fade, draw: function (ctx, x, y, kk, o) {
+            var R2 = o.size * kk; ctx.save(); ctx.globalAlpha *= o.a; ctx.translate(x, y);
             ctx.fillStyle = '#1f1a17'; ctx.beginPath(); ctx.arc(R2 * 0.9, 0, R2 * 0.45, 0, 6.2832); ctx.fill();
             ctx.fillStyle = '#e63946'; ctx.beginPath(); ctx.arc(0, 0, R2, 0, 6.2832); ctx.fill();
             ctx.strokeStyle = '#1f1a17'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-R2, 0); ctx.lineTo(R2, 0); ctx.stroke();
@@ -1812,15 +1861,15 @@
             ctx.restore();
           } });
           if (caught) {
-            it.push({ k: 'sprite', layer: 6, p: bxy, size: 11, a: fade, draw: function (ctx, x, y, kk, o) { ctx.save(); ctx.globalAlpha = o.a; ctx.strokeStyle = '#1f6f9f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, o.size * kk, 0, 6.2832); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + o.size * kk * 0.7, y + o.size * kk * 0.7); ctx.lineTo(x + o.size * kk * 1.4, y + o.size * kk * 1.4); ctx.stroke(); ctx.restore(); } });
-            it.push({ k: 'txt', layer: 6, p: [bxy[0] + 0.3, bxy[1] + 0.12, -0.25], text: 'look-ahead bias fixed \u2713', size: 8.5, weight: 700, col: '#15803d', alpha: fade });
+            kPulse(it, bxy, 0.06 + 0.1 * (1 - fade), '#4fa3e0', fade, 'xy');
+            kChip(it, [bxy[0] + 0.45, bxy[1] + 0.16, bxy[2]], 'look-ahead bias fixed', '#22a06b', fade, 7.5);
           }
         }
-        var JARS = [{ x: 0.8, lab: 'DCA', idx: 0, score: '39.73%' }, { x: 1.52, lab: 'strategy', idx: 1, score: '70.71%' }];
+        // two jars fill up, plain DCA and the strategy
+        var JARS = [{ x: 0.86, lab: 'DCA', idx: 0, score: '39.73%', bg: '#6b7a90' }, { x: 1.56, lab: 'strategy', idx: 1, score: '70.71%', bg: '#b4690e' }];
         JARS.forEach(function (J) {
-          var amt = lerp(s.cum[k][J.idx], s.cum[Math.min(n, k + 1)][J.idx], k < n ? fr : 0), h = amt * 0.021;
-          if (el <= intro) h = 0;
-          it.push({ k: 'pl', layer: 0, zb: 4, pts: ring([J.x, floor, 0], 0.22, 20, 'xz'), closed: true, fill: 'rgba(40,60,90,0.1)' });
+          var amt = lerp(s.cum[k][J.idx], s.cum[Math.min(n, k + 1)][J.idx], k < n ? fr : 0), h = el <= intro ? 0 : amt * 0.021 * vis;
+          it.push({ k: 'pl', layer: 0, zb: 4, pts: ring([J.x, floor + 0.003, 0], 0.24, 20, 'xz'), closed: true, fill: 'rgba(20,30,50,0.16)' });
           if (h > 0.004) it.push({ k: 'cyl', b: [J.x, floor + 0.01, 0], r: 0.16, h: h, n: 18, pal: P3(J.idx ? '#f5b301' : '#cbd5e1') });
           if (k < n && el > intro && !REDUCED) {
             var yy = lerp(0.55, floor + 0.01 + h, fr * fr), rr = J.idx ? 0.06 + 0.04 * (1.7 - s.price[k] * 1.6) / 1.7 : 0.07;
@@ -1828,11 +1877,11 @@
           }
           it.push({ k: 'cyl', layer: 3, b: [J.x, floor, 0], r: 0.2, h: 0.62, n: 22, pal: P3('#cfe8f5'), a: 0.22 });
           it.push({ k: 'pl', layer: 3, zb: 1, pts: ring([J.x, floor + 0.62, 0], 0.2, 22, 'xz'), closed: true, col: 'rgba(120,170,200,0.8)', w: 1.2 });
-          it.push({ k: 'txt', layer: 5, p: [J.x, floor - 0.13, 0.05], text: J.lab, size: 10, weight: 600, col: '#4b5c72' });
+          it.push({ k: 'txt', layer: 6, p: [J.x, floor + 0.004, 0.32], text: J.lab, size: 9.5, weight: 700, col: '#4b5c72' });
           if (k >= n) {
-            var pop = REDUCED ? 1 : backOut((el - done - (J.idx ? 300 : 0)) / 600);
-            if (pop > 0) it.push({ k: 'txt', layer: 6, p: [J.x, floor + 0.76 + 0.05 * pop, 0], text: J.score, size: 10 * clamp(pop, 0.3, 1.1), weight: 700, col: J.idx ? '#c27c00' : '#64748b' });
-            if (J.idx && pop > 0.5) it.push({ k: 'txt', layer: 6, p: [J.x, floor + 0.93, 0], text: 'won 63.6% of windows', size: 8, weight: 600, col: '#15803d', alpha: clamp((pop - 0.5) * 2, 0, 1) });
+            var pop = REDUCED ? 1 : clamp((el - done - (J.idx ? 300 : 0)) / 500, 0, 1);
+            kChip(it, [J.x, floor + 0.78, 0], J.score, J.bg, pop * vis, 9.5);
+            if (J.idx) kChip(it, [J.x - 0.3, floor + 1.02, 0], 'won 63.6% of windows', '#21867a', clamp(pop * 2 - 1, 0, 1) * vis, 8);
           }
         });
         return it;
@@ -1842,19 +1891,18 @@
     press: {
       pitch: 0.32, spanX: 3.4, spanY: 2.0, offY: 0.0, hoverYaw: 0.34, hoverPitch: 0.1,
       init: function (s) { s.p0 = null; },
-      show: show0,
       build: function (s, api) {
-        var it = [], floor = -0.55, t = REDUCED ? 0 : api.t, sp = api.hovering ? 1.8 : 1, i, k;
-        it.push({ k: 'pl', layer: 0, pts: [[-1.65, floor, -0.62], [1.55, floor, -0.62], [1.55, floor, 0.6], [-1.65, floor, 0.6]], closed: true, fill: 'rgba(232,238,246,0.8)', col: 'rgba(180,195,215,0.8)', w: 1 });
+        var it = [], floor = -0.55, t = REDUCED ? 0 : api.t, sp = 1, i, k;
+        kStage(it, -1.72, 1.62, -0.66, 0.64, floor);
         var DB = [{ z: -0.34, c: '#5b8fd6' }, { z: 0.02, c: '#3fa7b5' }, { z: 0.38, c: '#e9a23b' }];
         DB.forEach(function (d, di) {
           for (k = 0; k < 3; k++) it.push({ k: 'cyl', b: [-1.38, floor + k * 0.09, d.z], r: 0.13, h: 0.075, n: 16, pal: P3(d.c) });
           var pts = [];
           for (k = 0; k <= 14; k++) { var u = k / 14; pts.push([lerp(-1.25, -0.5, u), floor + 0.22 + Math.sin(u * Math.PI) * 0.12, lerp(d.z, 0, u * u)]); }
-          it.push({ k: 'pl', layer: 0, zb: 6, pts: pts, col: rgba(hex(d.c), 0.35), w: 2.2 });
+          kBeam(it, pts, d.c, 0.55, 1.6, 1);
           for (k = 0; k < 3; k++) {
             var f = REDUCED ? (k + 1) / 4 : ((t * 0.0006 * sp + k / 3 + di * 0.21) % 1), q = pts[Math.min(14, Math.floor(f * 14))];
-            it.push({ k: 'pt', layer: 2, p: q, r: 3, pal: P3(d.c) });
+            it.push({ k: 'pt', layer: 2, p: q, r: 3.2, pal: palFrom(mix(hex(d.c), WHITE, 0.25)), hl: 0.4 });
           }
         });
         var cycle = 900 / sp, ph = REDUCED ? 0.5 : (t % cycle) / cycle, squash = Math.sin(ph * Math.PI * 2) * 0.012;
@@ -1868,7 +1916,8 @@
         it.push({ k: 'pl', layer: 2, pts: smile, col: '#3b2f2a', w: 1.4 });
         it.push({ k: 'pt', layer: 2, p: [-0.31, fyb - 0.03, fz], r: 2.4, pal: P3('#ffcfa8'), a: 0.8 });
         it.push({ k: 'pt', layer: 2, p: [0.07, fyb - 0.03, fz], r: 2.4, pal: P3('#ffcfa8'), a: 0.8 });
-        it.push({ k: 'pt', layer: 2, p: [-0.12, floor + 0.47 + squash, 0], r: 3.2, pal: P3(ph < 0.5 ? '#22c55e' : '#a7f3d0') });
+        it.push({ k: 'pt', layer: 2, p: [-0.12, floor + 0.47 + squash, 0], r: 3.2, pal: P3(ph < 0.5 ? '#22c55e' : '#a7f3d0'), hl: ph < 0.5 ? 0.9 : 0.2 });
+        if (!REDUCED) kPulse(it, [-0.12, floor + 0.47 + squash, 0], 0.03 + 0.07 * ph, '#22c55e', (1 - ph) * 0.7, 'xy');
         it.push({ k: 'cyl', axis: 'z', b: [0.3, floor + 0.2, -0.26], r: 0.06, h: 0.52, n: 14, pal: P3('#5d6675') });
         it.push({ k: 'cyl', axis: 'z', b: [0.3, floor + 0.07, -0.26], r: 0.06, h: 0.52, n: 14, pal: P3('#5d6675') });
         var sheetCols = [['#5b8fd6', '#3fa7b5', '#f59e0b'], ['#2a9d8f', '#22c55e', '#ef4444'], ['#3fa7b5', '#f59e0b', '#5b8fd6']];
@@ -1891,11 +1940,11 @@
           var badge = made % 4;
           if (badge === 1 || badge === 3) {
             var bf = ph;
-            it.push({ k: 'txt', layer: 6, p: [1.05, floor + 0.35 + bf * 0.25, 0.05], text: badge === 1 ? '+10% efficiency' : '+20% retention', size: 10, weight: 700, col: badge === 1 ? '#15803d' : '#0e7490', alpha: Math.sin(Math.PI * bf) });
+            kChip(it, [1.05, floor + 0.42 + bf * 0.2, 0.05], badge === 1 ? '+10% efficiency' : '+20% retention', badge === 1 ? '#22a06b' : '#1c7c91', Math.sin(Math.PI * bf), 8.5);
           }
         }
-        it.push({ k: 'txt', layer: 5, p: [-1.38, floor - 0.12, 0.55], text: 'SQL sources', size: 9.5, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 5, p: [1.05, floor - 0.12, 0.45], text: 'KPI reports', size: 9.5, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [-1.38, floor + 0.004, 0.54], text: 'SQL sources', size: 9, weight: 700, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [1.05, floor + 0.004, 0.46], text: 'KPI reports', size: 9, weight: 700, col: '#4b5c72' });
         return it;
       }
     },
@@ -3041,7 +3090,12 @@
     bitcoin: [-1.684, 1.932, -1.033, 1.064],
     health: [-1.888, 1.732, -0.781, 0.762],
     skincare: [-2.127, 2.094, -0.719, 0.847],
-    clusters: [-1.644, 1.483, -0.875, 1.754]
+    clusters: [-1.644, 1.483, -0.875, 1.754],
+    skills: [-1.297, 1.361, -0.626, 0.736],
+    lean: [-2.43, 1.993, -0.797, 0.811],
+    dca: [-1.901, 2.067, -0.891, 0.783],
+    press: [-1.879, 1.771, -0.155, 0.866],
+    experience: [-1.25, 1.199, -0.822, 1.043]
   };
   for (var ek in EXT) if (EXT.hasOwnProperty(ek) && SCENES[ek]) SCENES[ek].ext = EXT[ek];
 
