@@ -1744,7 +1744,7 @@
       build: function (s, api) {
         var LT = 560, nL = s.code.length, total = nL * LT + 3600, LOOP = total + 900, fl = -0.62, i;
         var el = kLoop(s, api, LOOP, total - 300), it = [], out = !REDUCED && el > total ? kPh(el, total, LOOP) : 0, vis = 1 - out;
-        kStage(it, -1.92, 1.86, -0.44, 0.44, fl);
+        kStage(it, -1.92, 1.86, -0.44, 0.54, fl);
         // a dark editor window standing on the stage
         var x0 = -1.76, x1 = -0.06, y0 = fl + 0.1, y1 = 0.58, MONO = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
         it.push({ k: 'box', min: [x0 + 0.5, fl, -0.12], max: [x1 - 0.5, y0, -0.04], pal: P3('#2b3a52') });
@@ -1803,8 +1803,8 @@
           ag[1] += 0.2 + 0.18 * Math.sin(Math.PI * fr);
           it.push({ k: 'pt', layer: 4, p: ag, r: 6.5, pal: P3('#ffd166'), style: 'face', a: vis });
         }
-        it.push({ k: 'txt', layer: 6, p: [(x0 + x1) / 2, fl + 0.004, 0.3], text: '32 machine-checked lemmas and theorems', size: 8.5, weight: 700, col: '#2f9e62' });
-        it.push({ k: 'txt', layer: 6, p: [0.9, fl + 0.004, 0.3], text: 'Bellman updates', size: 8.5, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [(x0 + x1) / 2, fl + 0.004, 0.36], text: '32 machine-checked lemmas and theorems', size: 8.5, weight: 700, col: '#2f9e62' });
+        it.push({ k: 'txt', layer: 6, p: [0.9, fl + 0.004, 0.36], text: 'Bellman updates', size: 8.5, weight: 600, col: '#4b5c72' });
         return it;
       }
     },
@@ -1825,7 +1825,7 @@
         var n = 24, stepT = 150, intro = 1500, done = intro + n * stepT, total = done + 3400, LOOP = total + 800, floor = -0.58, i;
         var el = kLoop(s, api, LOOP, total - 100), it = [], vis = 1 - (!REDUCED && el > total ? kPh(el, total, LOOP) : 0);
         var run = Math.max(0, el - intro), k = REDUCED ? n : Math.min(n, Math.floor(run / stepT)), fr = REDUCED ? 1 : clamp((run - k * stepT) / stepT, 0, 1);
-        kStage(it, -1.8, 1.94, -0.5, 0.42, floor);
+        kStage(it, -1.8, 1.94, -0.5, 0.58, floor);
         function X(j) { return -1.55 + j * 0.088; }
         function Y(j) { return -0.22 + s.price[j] * 0.72; }
         var px0 = -1.64, px1 = 0.56, py0 = -0.4, py1 = 0.62, pz = -0.3;
@@ -1877,7 +1877,7 @@
           }
           it.push({ k: 'cyl', layer: 3, b: [J.x, floor, 0], r: 0.2, h: 0.62, n: 22, pal: P3('#cfe8f5'), a: 0.22 });
           it.push({ k: 'pl', layer: 3, zb: 1, pts: ring([J.x, floor + 0.62, 0], 0.2, 22, 'xz'), closed: true, col: 'rgba(120,170,200,0.8)', w: 1.2 });
-          it.push({ k: 'txt', layer: 6, p: [J.x, floor + 0.004, 0.32], text: J.lab, size: 9.5, weight: 700, col: '#4b5c72' });
+          it.push({ k: 'txt', layer: 6, p: [J.x, floor + 0.004, 0.4], text: J.lab, size: 9.5, weight: 700, col: '#4b5c72' });
           if (k >= n) {
             var pop = REDUCED ? 1 : clamp((el - done - (J.idx ? 300 : 0)) / 500, 0, 1);
             kChip(it, [J.x, floor + 0.78, 0], J.score, J.bg, pop * vis, 9.5);
@@ -1893,7 +1893,7 @@
       init: function (s) { s.p0 = null; },
       build: function (s, api) {
         var it = [], floor = -0.55, t = REDUCED ? 0 : api.t, sp = 1, i, k;
-        kStage(it, -1.72, 1.62, -0.66, 0.64, floor);
+        kStage(it, -1.72, 1.62, -0.66, 0.86, floor);
         var DB = [{ z: -0.34, c: '#5b8fd6' }, { z: 0.02, c: '#3fa7b5' }, { z: 0.38, c: '#e9a23b' }];
         DB.forEach(function (d, di) {
           for (k = 0; k < 3; k++) it.push({ k: 'cyl', b: [-1.38, floor + k * 0.09, d.z], r: 0.13, h: 0.075, n: 16, pal: P3(d.c) });
@@ -1943,8 +1943,8 @@
             kChip(it, [1.05, floor + 0.42 + bf * 0.2, 0.05], badge === 1 ? '+10% efficiency' : '+20% retention', badge === 1 ? '#22a06b' : '#1c7c91', Math.sin(Math.PI * bf), 8.5);
           }
         }
-        it.push({ k: 'txt', layer: 6, p: [-1.38, floor + 0.004, 0.54], text: 'SQL sources', size: 9, weight: 700, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 6, p: [1.05, floor + 0.004, 0.46], text: 'KPI reports', size: 9, weight: 700, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [-1.38, floor + 0.004, 0.72], text: 'SQL sources', size: 9, weight: 700, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [1.05, floor + 0.004, 0.62], text: 'KPI reports', size: 9, weight: 700, col: '#4b5c72' });
         return it;
       }
     },
@@ -2489,7 +2489,7 @@
         var it = [], nx = 15, nz = 9, i, j, base = -0.45, t = REDUCED ? 0 : api.t * 0.0011, cyc = kLoop(s, api, 12000, 2000);
         var PL = ['#0b3d6b', '#1f6f9f', '#2a9d8f', '#76c893', '#e9c46a', '#f4a261'].map(hex);
         var fA = kPh(cyc, 300, 900) * (1 - kPh(cyc, 3700, 4200)), fB = kPh(cyc, 4300, 4900) * (1 - kPh(cyc, 7700, 8200)), fC = kPh(cyc, 8300, 8900) * (1 - kPh(cyc, 11500, 12000)), amp = 1 - 0.7 * fA;
-        kStage(it, -1.5, 1.5, -0.84, 0.84, base - 0.02);
+        kStage(it, -1.5, 1.5, -0.84, 1.0, base - 0.02);
         function Hh(a, b) { var m = (a / (nx - 1) - 0.5) * 2.6, T = b / (nz - 1); return -0.32 + 0.2 * m * m * Math.exp(-T * 1.4) + 0.13 * T + 0.05 * amp * Math.sin(m * 2.2 + t) * Math.cos(T * 3 - t * 0.7); }
         var G = [], lo = 1e9, hi = -1e9;
         for (i = 0; i < nx; i++) { G.push([]); for (j = 0; j < nz; j++) { var y = Hh(i, j); lo = Math.min(lo, y); hi = Math.max(hi, y); G[i].push([(i / (nx - 1) - 0.5) * 2.5, y, (j / (nz - 1) - 0.5) * 1.2]); } }
@@ -2520,8 +2520,8 @@
           kBeam(it, tl, '#8f6bc9', fC, 2, 3);
           if (!REDUCED) it.push({ k: 'pt', layer: 4, p: tl[Math.floor((api.t * 0.01) % 21)], r: 3.2, pal: P3('#b79be6'), a: fC });
         }
-        it.push({ k: 'txt', layer: 6, p: [0, base + 0.004, 0.74], text: 'strike', size: 8.5, weight: 600, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 6, p: [-1.36, base + 0.004, 0.76], text: 'maturity', size: 8.5, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [0, base + 0.004, 0.86], text: 'strike', size: 8.5, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [-1.36, base + 0.004, 0.86], text: 'maturity', size: 8.5, weight: 600, col: '#4b5c72' });
         kChip(it, [0, 0.98, -0.3], 'mean-reversion', '#21867a', fA, 8.5);
         kChip(it, [0, 0.98, -0.3], 'surface geometry', '#24517f', fB, 8.5);
         kChip(it, [0, 0.98, -0.3], 'temporal context', '#6f4fb0', fC, 8.5);
@@ -3084,17 +3084,17 @@
     weather: [-1.905, 1.797, -1.035, 0.842],
     equalizer: [-1.965, 2.015, -0.945, 0.977],
     orderbook: [-2.072, 2.072, -1.087, 1.092],
-    volsurface: [-1.746, 2.128, -1.15, 0.965],
+    volsurface: [-1.773, 2.128, -1.15, 1.076],
     flights: [-1.844, 1.839, -0.516, 0.972],
     bandit: [-1.809, 1.791, -0.776, 0.928],
     bitcoin: [-1.684, 1.932, -1.033, 1.064],
     health: [-1.888, 1.732, -0.781, 0.762],
     skincare: [-2.127, 2.094, -0.719, 0.847],
     clusters: [-1.644, 1.483, -0.875, 1.754],
-    skills: [-1.297, 1.361, -0.626, 0.736],
-    lean: [-2.43, 1.993, -0.797, 0.811],
-    dca: [-1.901, 2.067, -0.891, 0.783],
-    press: [-1.879, 1.771, -0.155, 0.866],
+    skills: [-1.298, 1.365, -0.631, 0.733],
+    lean: [-2.43, 2.032, -0.797, 0.844],
+    dca: [-1.959, 2.11, -0.891, 0.85],
+    press: [-1.96, 1.847, -0.156, 0.98],
     experience: [-1.25, 1.199, -0.822, 1.043]
   };
   for (var ek in EXT) if (EXT.hasOwnProperty(ek) && SCENES[ek]) SCENES[ek].ext = EXT[ek];
