@@ -145,20 +145,51 @@
   }
 
   // Skills read as a tidy list; long rows show two lines until "Show all skills"
+  // Skills as an atlas: a bar showing how they split across areas, and a card per area with every skill visible
   function skillsList() {
     var grid = doc.querySelector('.skill-grid');
     if (!grid) return;
-    grid.classList.add('is-collapsed');
-    var btn = doc.createElement('button');
-    btn.type = 'button'; btn.className = 'more-btn skills-toggle'; btn.setAttribute('aria-expanded', 'false');
-    btn.innerHTML = '<span>Show all skills</span>' + CHEV;
-    grid.parentNode.insertBefore(btn, grid.nextSibling);
-    btn.addEventListener('click', function () {
-      var open = grid.classList.contains('is-collapsed');
-      grid.classList.toggle('is-collapsed', !open);
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.firstChild.textContent = open ? 'Show fewer' : 'Show all skills';
+    grid.classList.remove('is-collapsed');
+    grid.classList.add('is-atlas');
+    var cards = Array.prototype.slice.call(grid.querySelectorAll('.skill-card')), data = [], max = 1;
+    cards.forEach(function (card) {
+      var n = card.querySelectorAll('.chip').length, t = card.querySelector('.skill-title');
+      data.push({ card: card, n: n, title: t ? t.textContent : '' });
+      if (n > max) max = n;
     });
+    data.forEach(function (d) {
+      var head = d.card.querySelector('.skill-head'), num = head && head.querySelector('.skill-n');
+      if (!head) return;
+      var ring = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      ring.setAttribute('class', 'skill-ring'); ring.setAttribute('viewBox', '0 0 36 36'); ring.setAttribute('aria-hidden', 'true');
+      ring.innerHTML = '<circle class="sr-track" cx="18" cy="18" r="15"/><circle class="sr-val" cx="18" cy="18" r="15" style="--p:' + (d.n / max).toFixed(3) + '"/><text x="18" y="18.6">' + d.n + '</text>';
+      if (num) num.classList.add('sr-only-n');
+      head.appendChild(ring);
+    });
+    var bar = doc.createElement('ul');
+    bar.className = 'skill-dist'; bar.setAttribute('aria-hidden', 'true');
+    data.forEach(function (d, k) {
+      var li = doc.createElement('li');
+      li.style.setProperty('--n', d.n); li.style.setProperty('--i', k); li.style.setProperty('--hc', d.card.style.getPropertyValue('--hc'));
+      li.setAttribute('data-label', d.title + ', ' + d.n);
+      li.addEventListener('pointerenter', function () { d.card.classList.add('is-lit'); });
+      li.addEventListener('pointerleave', function () { d.card.classList.remove('is-lit'); });
+      li.addEventListener('click', function () {
+        d.card.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+        d.card.classList.remove('is-flash'); void d.card.offsetWidth; d.card.classList.add('is-flash');
+      });
+      d.card.addEventListener('pointerenter', function () { li.classList.add('is-lit'); });
+      d.card.addEventListener('pointerleave', function () { li.classList.remove('is-lit'); });
+      bar.appendChild(li);
+    });
+    grid.parentNode.insertBefore(bar, grid);
+    var targets = [bar].concat(cards);
+    if ('IntersectionObserver' in win && !REDUCED) {
+      var io = new IntersectionObserver(function (ents) {
+        ents.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); } });
+      }, { threshold: 0.1 });
+      targets.forEach(function (el) { io.observe(el); });
+    } else targets.forEach(function (el) { el.classList.add('is-in'); });
   }
 
   // The first few 3D toys you point at tell you they can be spun
@@ -422,9 +453,15 @@
     this.cyw = Math.cos(yaw); this.syw = Math.sin(yaw);
     this.cpt = Math.cos(pitch); this.spt = Math.sin(pitch);
     this.D = d.dist || 5.5;
-    this.u = Math.min(this.w / (d.spanX || 2.8), this.h / (d.spanY || 2.2)) * (d.fit || 1);
-    this.ox = this.w * (0.5 + (d.offX || 0));
-    this.oy = this.h * (0.5 + (d.offY || 0));
+    var u0 = Math.min(this.w / (d.spanX || 2.8), this.h / (d.spanY || 2.2));
+    if (d.ext) {
+      var E = d.ext, f = Math.min(0.95 * this.w / (u0 * (E[1] - E[0])), 0.9 * this.h / (u0 * (E[3] - E[2])), d.maxFit || 1.45);
+      this.u = u0 * f; this.ox = this.w * 0.5 - f * u0 * (E[0] + E[1]) / 2; this.oy = this.h * 0.5 - f * u0 * (E[2] + E[3]) / 2;
+    } else {
+      this.u = u0 * (d.fit || 1);
+      this.ox = this.w * (0.5 + (d.offX || 0));
+      this.oy = this.h * (0.5 + (d.offY || 0));
+    }
   };
 
   Viz3D.prototype.P = function (p) {
@@ -444,20 +481,46 @@
 
   Viz3D.prototype.frame = function (t) {
     if (!this.resize()) return;
+    if (this.intro == null) {
+      var vr = this.c.getBoundingClientRect(), vh = win.innerHeight || 800;
+      if (vr.bottom < 24 || vr.top > vh - 24) return;
+      this.intro = t; this.until = t + 2500; this.dirty = true;
+    }
     this.lastT = t;
     if (REDUCED && !this.dirty && !this.drag && t > this.until) return;
     this.dirty = false;
-    if (this.intro == null) { this.intro = t; this.until = t + 2500; }
     var ctx = this.ctx;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     this.camera(t);
     var items = this.def.build(this.s, { t: t, age: t - this.intro, hover: this.hover, hovering: this.inside, v: this }) || [];
-    this.draw(items);
+    this.draw(items, t);
+    this.overlay();
+  };
+
+  // a soft ring where a toy was tapped
+  Viz3D.prototype.overlay = function () {
+    var rp = this.rip;
+    if (!rp) return;
+    var e = (now() - rp.t) / 650;
+    if (e >= 1) { this.rip = null; return; }
+    var ctx = this.ctx, k = 1 - Math.pow(1 - e, 3);
+    ctx.beginPath(); ctx.arc(rp.x, rp.y, 5 + 28 * k, 0, 6.2832);
+    ctx.strokeStyle = 'rgba(79,163,224,' + (0.5 * (1 - e)).toFixed(3) + ')'; ctx.lineWidth = 1.6; ctx.stroke();
+    this.dirty = true;
+  };
+
+  // how far each shape has grown in, sweeping from left to right when a toy first appears
+  Viz3D.prototype.growK = function (it, age) {
+    var x = it.k === 'box' ? (it.min[0] + it.max[0]) / 2 : it.k === 'cyl' ? it.b[0] : it.k === 'ln' ? it.a[0] :
+      (it.k === 'poly' || it.k === 'pl') ? (it.pts && it.pts[0] ? it.pts[0][0] : 0) : (it.p ? it.p[0] : 0);
+    var u = clamp(x / (this.def.spanX || 3) + 0.5, 0, 1);
+    return clamp((age - u * 420) / 700, 0, 1);
   };
 
   Viz3D.prototype.prepBox = function (b) {
     var mn = b.min, mx = b.max, faces = [], cache = {};
+    if (b._k < 1 && mx[1] - mn[1] > 0.06) mx = [mx[0], mn[1] + (mx[1] - mn[1]) * Math.max(0.02, 1 - Math.pow(1 - b._k, 3)), mx[2]];
     for (var f = 0; f < 6; f++) {
       var F = FACES[f], qs = [];
       for (var v = 0; v < 4; v++) {
@@ -475,7 +538,7 @@
   };
 
   Viz3D.prototype.prepCyl = function (it) {
-    var n = it.n || 16, b = it.b, r = it.r, h = it.h, ax = it.axis || 'y', rb = [], rt = [], i;
+    var n = it.n || 16, b = it.b, r = it.r, h = it.h * (it._k < 1 ? Math.max(0.02, 1 - Math.pow(1 - it._k, 3)) : 1), ax = it.axis || 'y', rb = [], rt = [], i;
     function at(a, off) {
       var c = Math.cos(a) * r, s2 = Math.sin(a) * r;
       if (ax === 'z') return [b[0] + c, b[1] + s2, b[2] + off];
@@ -500,12 +563,15 @@
     it.qtop = this.P(ax === 'y' ? [b[0], b[1] + h, b[2]] : mid);
   };
 
-  Viz3D.prototype.draw = function (items) {
-    var list = [], hits = [], i, it, j, zz;
+  Viz3D.prototype.draw = function (items, t) {
+    var list = [], hits = [], i, it, j, zz, zmin = 1e9, zmax = -1e9;
+    var age = t != null && this.intro != null ? t - this.intro : 1e9, building = !REDUCED && age < 1300;
     for (i = 0; i < items.length; i++) {
       it = items[i];
       if (!it) continue;
       if (it.layer == null) it.layer = 1;
+      it._k = building ? this.growK(it, age) : 1;
+      if (it._k <= 0) continue;
       if (it.k === 'pt' || it.k === 'txt' || it.k === 'sprite') { it.q = this.P(it.p); it.z = it.q[2]; }
       else if (it.k === 'ln') { it.qa = this.P(it.a); it.qb = this.P(it.b); it.z = (it.qa[2] + it.qb[2]) / 2; }
       else if (it.k === 'poly' || it.k === 'pl') {
@@ -516,8 +582,10 @@
       else if (it.k === 'box') this.prepBox(it);
       else if (it.k === 'cyl') this.prepCyl(it);
       if (it.zb) it.z += it.zb;
+      if ((it.k === 'pt' || it.k === 'box' || it.k === 'cyl') && isFinite(it.z)) { if (it.z < zmin) zmin = it.z; if (it.z > zmax) zmax = it.z; }
       list.push(it);
     }
+    this.zr = zmax - zmin > 0.05 ? [zmin, zmax - zmin] : null;
     list.sort(function (a, b) { return (a.layer - b.layer) || (a.z - b.z); });
     if (win.__EXT) this.measure(list);
     for (i = 0; i < list.length; i++) this.paint(list[i], hits);
@@ -533,6 +601,15 @@
   }
 
   Viz3D.prototype.paint = function (it, hits) {
+    var ctx = this.ctx, ga = 1, kk = it._k == null ? 1 : it._k;
+    if (kk < 1) ga = it.k === 'box' || it.k === 'cyl' ? Math.min(1, kk * 3) : it.k === 'pt' ? Math.min(1, kk * 2.5) : ease(kk);
+    if (this.zr && (it.k === 'pt' || it.k === 'box' || it.k === 'cyl') && it.layer >= 1) ga *= 1 - 0.1 * clamp((this.zr[0] + this.zr[1] - it.z) / this.zr[1], 0, 1);
+    ctx.globalAlpha = ga;
+    this.paint0(it, hits, ga, kk);
+    ctx.globalAlpha = 1;
+  };
+
+  Viz3D.prototype.paint0 = function (it, hits, ga, kk) {
     var ctx = this.ctx, pal = it.pal || PAL[it.c] || PAL.blue, a = it.a == null ? 1 : it.a;
     var hov = it.id != null && this.hover === it.id;
     var hl = it.hl || 0, q, r, i, j;
@@ -540,6 +617,10 @@
       ctx.beginPath();
       ctx.moveTo(it.qa[0], it.qa[1]);
       ctx.lineTo(it.qb[0], it.qb[1]);
+      if (!it.dash && it.col && (it.w || 1) >= 1.4 && (it.w || 1) <= 3) {
+        ctx.strokeStyle = it.col; ctx.lineCap = 'round'; ctx.lineWidth = (it.w || 1) + 4;
+        ctx.globalAlpha = ga * 0.16; ctx.stroke(); ctx.globalAlpha = ga;
+      }
       ctx.strokeStyle = it.col || rgba(LINE, a);
       ctx.lineWidth = it.w || 1;
       ctx.lineCap = 'round';
@@ -548,7 +629,7 @@
       if (it.dash) ctx.setLineDash([]);
     } else if (it.k === 'pt') {
       q = it.q;
-      r = (it.r || 4) * q[3] * (hov ? 1.35 : 1) * (1 + hl * 0.25);
+      r = (it.r || 4) * q[3] * (hov ? 1.35 : 1) * (1 + hl * 0.25) * (kk < 1 ? backOut(kk) : 1);
       if (!(r >= 0.3) || a <= 0.01 || !isFinite(q[0]) || !isFinite(q[1])) return;
       if (it.flat) {
         ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, 6.2832);
@@ -564,9 +645,15 @@
       g.addColorStop(0, rgba(mix(base, WHITE, 0.75), a));
       g.addColorStop(0.55, rgba(base, a));
       g.addColorStop(1, rgba(mix(base, pal.edge, 0.7), a));
+      if (hov) { ctx.shadowColor = 'rgba(79,163,224,0.65)'; ctx.shadowBlur = 14; }
       ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, 6.2832);
       ctx.fillStyle = g; ctx.fill();
+      if (hov) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; }
       if (it.style) this.decorate(it, q[0], q[1], r, a);
+      if (r >= 3 && it.style !== 'face') {
+        ctx.beginPath(); ctx.ellipse(q[0] - r * 0.34, q[1] - r * 0.4, r * 0.3, r * 0.18, -0.6, 0, 6.2832);
+        ctx.fillStyle = rgba(WHITE, 0.6 * a); ctx.fill();
+      }
       ctx.lineWidth = hov ? 1.6 : 1;
       ctx.strokeStyle = hov ? rgba(NAVY, 0.85) : rgba(pal.edge, Math.min(1, a + 0.15));
       ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, 6.2832); ctx.stroke();
@@ -580,6 +667,10 @@
       if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(); }
       else if (it.k === 'poly') { ctx.fillStyle = rgba(pal.base, a); ctx.fill(); }
       var sc = it.k === 'poly' ? it.stroke : it.col;
+      if (sc && it.k === 'pl' && !it.closed && !it.dash && (it.sw || it.w || 1) >= 1.4 && (it.sw || it.w || 1) <= 3) {
+        ctx.strokeStyle = sc; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = (it.sw || it.w || 1) + 4;
+        ctx.globalAlpha = ga * 0.16; ctx.stroke(); ctx.globalAlpha = ga;
+      }
       if (sc) {
         ctx.strokeStyle = sc; ctx.lineWidth = it.sw || it.w || 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         if (it.dash) ctx.setLineDash(it.dash);
@@ -592,8 +683,16 @@
         ctx.beginPath(); ctx.moveTo(fq[0][0], fq[0][1]);
         for (j = 1; j < 4; j++) ctx.lineTo(fq[j][0], fq[j][1]);
         ctx.closePath();
-        ctx.fillStyle = rgba(shadeFace(pal, F.n, hov), a); ctx.fill();
-        ctx.lineWidth = 0.8; ctx.strokeStyle = rgba(pal.edge, 0.5 * a + 0.25); ctx.stroke();
+        var fc = shadeFace(pal, F.n, hov), top = F.n[1] > 0.5;
+        var fy0 = Math.min(fq[0][1], fq[1][1], fq[2][1], fq[3][1]), fy1 = Math.max(fq[0][1], fq[1][1], fq[2][1], fq[3][1]);
+        if (fy1 - fy0 > 8) {
+          var fx = (fq[0][0] + fq[1][0] + fq[2][0] + fq[3][0]) / 4, fg = ctx.createLinearGradient(fx, fy0, fx, fy1);
+          fg.addColorStop(0, rgba(mix(fc, WHITE, top ? 0.24 : 0.16), a));
+          fg.addColorStop(1, rgba(top ? fc : mix(fc, pal.edge, 0.16), a));
+          ctx.fillStyle = fg;
+        } else ctx.fillStyle = rgba(fc, a);
+        ctx.fill();
+        ctx.lineWidth = 0.8; ctx.strokeStyle = top ? rgba(mix(fc, WHITE, 0.6), 0.75 * a) : rgba(pal.edge, 0.5 * a + 0.25); ctx.stroke();
       }
       if (it.id != null) hits.push({ id: it.id, x: it.qtop[0], y: it.qtop[1], r: 15, label: it.label });
     } else if (it.k === 'cyl') {
@@ -622,7 +721,7 @@
       ctx.translate(it.q[0], it.q[1]);
       if (it.sx != null) ctx.scale(it.sx, 1);
       if (it.rot) ctx.rotate(it.rot);
-      ctx.globalAlpha = it.alpha == null ? 1 : clamp(it.alpha, 0, 1);
+      ctx.globalAlpha = ga * (it.alpha == null ? 1 : clamp(it.alpha, 0, 1));
       ctx.font = (it.weight || 500) + ' ' + (it.size || 11) + 'px ' + (it.family || '"IBM Plex Sans", system-ui, sans-serif');
       ctx.fillStyle = it.col || rgba(INK_SOFT, a);
       ctx.textAlign = it.align || 'center'; ctx.textBaseline = 'middle';
@@ -681,7 +780,7 @@
       if (it.a === 0 || it.alpha === 0) continue;
       if (it.k === 'pt') add(it.q, (it.r || 4) * it.q[3] * (1.45 + (it.hl || 0) * 1.3));
       else if (it.k === 'txt') add(it.q, String(it.text).length * (it.size || 11) * 0.32, (it.size || 11) * 0.6);
-      else if (it.k === 'sprite') add(it.q, it.size * it.q[3] * 1.3);
+      else if (it.k === 'sprite') add(it.q, it.text ? String(it.text).length * (it.fs || 9) * 0.33 + (it.fs || 9) * 0.85 : it.size * it.q[3] * 1.3, it.text ? (it.fs || 9) * 1.05 : null);
       else if (it.k === 'ln') { add(it.qa, 1); add(it.qb, 1); }
       else if (it.qs) for (j = 0; j < it.qs.length; j++) add(it.qs[j], 1);
       else if (it.k === 'box') for (f = 0; f < it.faces.length; f++) for (j = 0; j < 4; j++) add(it.faces[f].qs[j], 1);
@@ -747,6 +846,7 @@
       try { c.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       if (e.type === 'pointerup' && !d.moved && now() - d.t < 450) {
         var r = c.getBoundingClientRect(), h = self.pick(e.clientX - r.left, e.clientY - r.top);
+        if (!REDUCED) { self.rip = { x: e.clientX - r.left, y: e.clientY - r.top, t: now() }; self.dirty = true; }
         if (d0.tap) { d0.tap(self.s, { t: self.lastT || now() }); self.dirty = true; self.until = now() + 1500; }
         else if (now() - self.lastShow > 350) self.show(h ? h.id : null);
         if (h) { try { c.dispatchEvent(new CustomEvent('vizpick', { detail: h.id })); } catch (er) { /* ignore */ } }
@@ -767,6 +867,237 @@
   }
   function tweenK(s, t, dur) { return s.t0 == null ? 1 : ease((t - s.t0) / (dur || 900)); }
   function startPlay(s, api) { if (s.p0 == null) s.p0 = api.t; return Math.max(0, api.t - s.p0); }
+
+  /* ------------------------------------------------------------------ kit for the project toys */
+  function kLoop(s, api, L, still) { if (REDUCED) return still; if (s.l0 == null) s.l0 = api.t; return (api.t - s.l0) % L; }
+  function kPh(el, a, b) { return clamp((el - a) / (b - a), 0, 1); }
+  function kDark() { return root.getAttribute('data-theme') === 'dark'; }
+  function kStage(it, x0, x1, z0, z1, y, th) {
+    var dk = kDark();
+    it.push({ k: 'box', layer: 0, zb: -40, min: [x0, y - (th || 0.07), z0], max: [x1, y, z1], pal: palFrom(hex(dk ? '#1c2b44' : '#dfe7f1')) });
+    it.push({ k: 'pl', layer: 0, zb: -39, pts: [[x0, y + 0.0005, z0], [x1, y + 0.0005, z0], [x1, y + 0.0005, z1], [x0, y + 0.0005, z1]], closed: true,
+      fill: dk ? '#22344f' : '#eef3f9', col: dk ? 'rgba(140,170,210,0.22)' : 'rgba(150,170,200,0.4)', w: 1 });
+  }
+  function kArc(A, B, h, n) {
+    var pts = [];
+    for (var i = 0; i <= n; i++) { var u = i / n; pts.push([lerp(A[0], B[0], u), lerp(A[1], B[1], u) + h * Math.sin(Math.PI * u), lerp(A[2], B[2], u)]); }
+    return pts;
+  }
+  function kPart(pts, f) {
+    if (f >= 1) return pts;
+    var n = pts.length - 1, x = f * n, i = Math.floor(x), out = pts.slice(0, i + 1);
+    if (i < n) out.push(lerp3(pts[i], pts[i + 1], x - i));
+    return out;
+  }
+  function kBeam(it, pts, col, a, w, layer) {
+    if (!(a > 0.01) || pts.length < 2) return;
+    var c = typeof col === 'string' ? hex(col) : col;
+    it.push({ k: 'pl', layer: layer || 3, pts: pts, col: rgba(c, 0.17 * a), w: (w || 1.6) + 4.5 });
+    it.push({ k: 'pl', layer: layer || 3, zb: 0.01, pts: pts, col: rgba(c, 0.95 * a), w: w || 1.6 });
+  }
+  function kRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function kChip(it, p, text, bg, a, fs, fg, bd) {
+    if (!(a > 0.01)) return;
+    it.push({ k: 'sprite', layer: 7, p: p, size: 1, text: text, bg: bg, al: a, fs: fs || 9, fg: fg, bd: bd, draw: kDrawChip });
+  }
+  function kDrawChip(ctx, x, y, kq, o) {
+    ctx.save(); ctx.globalAlpha *= Math.min(1, o.al);
+    ctx.font = '700 ' + o.fs + 'px "IBM Plex Sans", system-ui, sans-serif';
+    var w = ctx.measureText(o.text).width + o.fs * 1.6, h = o.fs * 1.9, sc = 0.84 + 0.16 * Math.min(1, o.al);
+    ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(19,41,75,0.22)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = o.bg; kRoundRect(ctx, -w / 2, -h / 2, w, h, h / 2); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    if (o.bd) { ctx.strokeStyle = o.bd; ctx.lineWidth = 1.4; kRoundRect(ctx, -w / 2, -h / 2, w, h, h / 2); ctx.stroke(); }
+    ctx.fillStyle = o.fg || '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.text, 0, 0.5);
+    ctx.restore();
+  }
+  function kBadge(it, p, bg, sym, a, R) {
+    if (!(a > 0.01)) return;
+    it.push({ k: 'sprite', layer: 7, p: p, size: R || 6, bg: bg, sym: sym, al: a, draw: kDrawBadge });
+  }
+  function kDrawBadge(ctx, x, y, kq, o) {
+    var R = o.size;
+    if (!(R > 0.5)) return;
+    ctx.save(); ctx.globalAlpha *= Math.min(1, o.al);
+    ctx.shadowColor = 'rgba(19,41,75,0.2)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 1;
+    ctx.fillStyle = o.bg; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = Math.max(1.1, R * 0.26); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (o.sym === 'tick') { ctx.beginPath(); ctx.moveTo(x - R * 0.45, y + R * 0.02); ctx.lineTo(x - R * 0.1, y + R * 0.36); ctx.lineTo(x + R * 0.48, y - R * 0.3); ctx.stroke(); }
+    else if (o.sym === 'cross') { ctx.beginPath(); ctx.moveTo(x - R * 0.34, y - R * 0.34); ctx.lineTo(x + R * 0.34, y + R * 0.34); ctx.moveTo(x + R * 0.34, y - R * 0.34); ctx.lineTo(x - R * 0.34, y + R * 0.34); ctx.stroke(); }
+    else { ctx.font = '700 ' + Math.round(R * 1.05) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.sym, x, y + 0.5); }
+    ctx.restore();
+  }
+  function kRing(it, p, frac, label, col, R) {
+    it.push({ k: 'sprite', layer: 7, p: p, size: R || 10, pr: frac, lab: label, c: col || '#e76f51', draw: kDrawRing });
+  }
+  function kDrawRing(ctx, x, y, kq, o) {
+    var R = o.size;
+    ctx.save(); ctx.translate(x, y);
+    ctx.lineWidth = Math.max(1.6, R * 0.2); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(43,58,79,0.16)'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.stroke();
+    ctx.strokeStyle = o.c; ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + 6.2832 * clamp(o.pr, 0, 1)); ctx.stroke();
+    ctx.fillStyle = '#2b3a4f'; ctx.font = '700 ' + Math.max(7, Math.round(R * 0.62)) + 'px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab, 0, 0.5);
+    ctx.restore();
+  }
+  function kPulse(it, c, r, col, a, plane) {
+    if (!(a > 0.01)) return;
+    it.push({ k: 'pl', layer: 4, pts: ring(c, r, 28, plane || 'xz'), closed: true, col: rgba(hex(col), a), w: 1.6 });
+  }
+
+  function kDrawBubble(ctx, x, y, kq, o) {
+    if (!(o.al > 0.01)) return;
+    var ga = ctx.globalAlpha, fs = o.fs || 8, sc = 0.6 + 0.4 * Math.min(1, o.al);
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.globalAlpha = ga * Math.min(1, o.al);
+    ctx.font = '700 ' + fs + 'px "IBM Plex Sans", system-ui, sans-serif';
+    var ic = o.st ? fs * 1.1 : 0, w = ctx.measureText(o.text).width + fs * 1.5 + ic, h = fs * 2, bg = o.st === 1 ? '#22a06b' : o.st === 2 ? '#d64545' : '#ffffff';
+    ctx.shadowColor = 'rgba(19,41,75,0.2)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = bg; kRoundRect(ctx, -w / 2, -h / 2, w, h, h * 0.42); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-w / 2 + h * 0.45, h / 2 - 1); ctx.lineTo(-w / 2 + h * 0.3, h / 2 + fs * 0.55); ctx.lineTo(-w / 2 + h * 0.85, h / 2 - 1); ctx.closePath(); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    if (!o.st) { ctx.strokeStyle = '#b8c6d6'; ctx.lineWidth = 1; kRoundRect(ctx, -w / 2, -h / 2, w, h, h * 0.42); ctx.stroke(); }
+    var tx = -w / 2 + fs * 0.75 + ic;
+    if (o.st) {
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.2, fs * 0.17); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+      var ix = -w / 2 + fs * 0.75 + fs * 0.4, r = fs * 0.32;
+      if (o.st === 1) { ctx.moveTo(ix - r, 0); ctx.lineTo(ix - r * 0.2, r * 0.8); ctx.lineTo(ix + r, -r * 0.8); }
+      else { ctx.moveTo(ix - r * 0.75, -r * 0.75); ctx.lineTo(ix + r * 0.75, r * 0.75); ctx.moveTo(ix + r * 0.75, -r * 0.75); ctx.lineTo(ix - r * 0.75, r * 0.75); }
+      ctx.stroke();
+    }
+    ctx.fillStyle = o.st ? '#ffffff' : '#44546a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(o.text, tx, 0.5);
+    ctx.restore();
+  }
+  function kDrawCard(ctx, x, y, kq, o) {
+    var ga = ctx.globalAlpha, W = o.w, H = o.h, g = o.g || 0, fs = o.fs;
+    ctx.save(); ctx.translate(x, y); ctx.scale(1 + 0.07 * g, 1 + 0.07 * g);
+    if (g > 0.02) { ctx.shadowColor = o.c; ctx.shadowBlur = 18 * g; } else { ctx.shadowColor = 'rgba(19,41,75,0.16)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 1; }
+    ctx.fillStyle = '#ffffff'; kRoundRect(ctx, -W / 2, -H / 2, W, H, Math.min(W, H) * 0.22); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.globalAlpha = ga * (0.45 + 0.55 * Math.max(g, 0.25)); ctx.lineWidth = 1.2 + 1.3 * g; ctx.strokeStyle = o.c;
+    kRoundRect(ctx, -W / 2, -H / 2, W, H, Math.min(W, H) * 0.22); ctx.stroke(); ctx.globalAlpha = ga;
+    var r = H * 0.2, cy = -H / 2 + H * 0.08 + r;
+    ctx.fillStyle = o.c; ctx.beginPath(); ctx.arc(0, cy, r, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, r * 0.22); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (o.ic === 0) { [[-0.42, 0.12], [0, -0.22], [0.42, 0.12]].forEach(function (d) { ctx.beginPath(); ctx.arc(d[0] * r, cy + d[1] * r, r * 0.22, 0, 6.2832); ctx.fill(); }); }
+    else if (o.ic === 1) { ctx.beginPath(); for (var k = 0; k < 10; k++) { var an = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.27 : r * 0.62; ctx.lineTo(Math.cos(an) * rr, cy + Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); }
+    else if (o.ic === 2) { ctx.beginPath(); ctx.arc(0, cy, r * 0.5, 0.6, 5.2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(r * 0.62, cy - r * 0.62); ctx.lineTo(r * 0.36, cy - r * 0.3); ctx.lineTo(r * 0.72, cy - r * 0.18); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(0, cy - r * 0.62); ctx.quadraticCurveTo(r * 0.55, cy + r * 0.05, r * 0.42, cy + r * 0.28); ctx.arc(0, cy + r * 0.28, r * 0.42, 0, Math.PI); ctx.quadraticCurveTo(-r * 0.55, cy + r * 0.05, 0, cy - r * 0.62); ctx.fill(); }
+    ctx.font = '700 ' + fs + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.fillStyle = '#1f2d3d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var words = o.name.split(' '), ty = cy + r + fs * 0.95;
+    if (words.length > 1 && ctx.measureText(o.name).width > W - 6) { ctx.fillText(words[0], 0, ty); ctx.fillText(words.slice(1).join(' '), 0, ty + fs * 1.05); }
+    else ctx.fillText(o.name, 0, ty + fs * 0.45);
+    if (o.n > 0) {
+      var br = Math.max(5.5, fs * 0.8), bx = W / 2 - br * 0.55, by = -H / 2 + br * 0.55;
+      ctx.fillStyle = o.c; ctx.beginPath(); ctx.arc(bx, by, br, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = '700 ' + Math.round(br * 1.05) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.fillText(o.n > 99 ? '99+' : String(o.n), bx, by + 0.5);
+    }
+    ctx.restore();
+  }
+
+  // hair falling over the forehead, drawn over a face of radius size; v picks the fringe
+  function kDrawFringe(ctx, x, y, kq, o) {
+    var R = o.size * kq, v = o.v || 0;
+    if (!(R > 1)) return;
+    ctx.save(); ctx.translate(x, y);
+    ctx.beginPath(); ctx.arc(0, 0, R * 1.04, 0, 6.2832); ctx.clip();
+    ctx.fillStyle = o.c || '#14151a';
+    ctx.beginPath();
+    if (v === 1) {
+      // straight, blunt bangs
+      ctx.moveTo(-R * 1.1, R * 0.25); ctx.lineTo(-R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, R * 0.25);
+      ctx.lineTo(R * 0.86, R * 0.25); ctx.lineTo(R * 0.8, -R * 0.24); ctx.lineTo(-R * 0.8, -R * 0.24); ctx.lineTo(-R * 0.86, R * 0.25);
+    } else if (v === 2) {
+      // side-swept across the forehead
+      ctx.moveTo(-R * 1.1, R * 0.0); ctx.lineTo(-R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 0.05);
+      ctx.quadraticCurveTo(R * 0.6, -R * 0.2, R * 0.2, -R * 0.12); ctx.quadraticCurveTo(-R * 0.35, -R * 0.02, -R * 0.78, -R * 0.42); ctx.lineTo(-R * 0.92, R * 0.05);
+    } else if (v === 3) {
+      // curtain bangs parted in the middle
+      ctx.moveTo(-R * 1.1, R * 0.3); ctx.lineTo(-R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, R * 0.3);
+      ctx.lineTo(R * 0.9, R * 0.28); ctx.quadraticCurveTo(R * 0.72, -R * 0.2, R * 0.06, -R * 0.52); ctx.lineTo(-R * 0.06, -R * 0.52);
+      ctx.quadraticCurveTo(-R * 0.72, -R * 0.2, -R * 0.9, R * 0.28);
+    } else {
+      // short and choppy
+      ctx.moveTo(-R * 1.1, R * 0.05); ctx.lineTo(-R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 1.2); ctx.lineTo(R * 1.1, -R * 0.12);
+      ctx.lineTo(R * 0.76, -R * 0.4); ctx.lineTo(R * 0.52, -R * 0.2); ctx.lineTo(R * 0.3, -R * 0.46); ctx.lineTo(R * 0.06, -R * 0.12);
+      ctx.lineTo(-R * 0.2, -R * 0.42); ctx.lineTo(-R * 0.46, -R * 0.02); ctx.lineTo(-R * 0.7, -R * 0.26); ctx.lineTo(-R * 0.88, R * 0.14);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = Math.max(0.8, R * 0.1); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(-R * 0.05, -R * 0.1, R * 0.8, 3.8, 4.55); ctx.stroke();
+    ctx.restore();
+  }
+  // a headscarf that frames the face and drapes over the shoulders, drawn just behind a face of radius size
+  function kDrawScarf(ctx, x, y, kq, o) {
+    var R = o.size * kq;
+    if (!(R > 1)) return;
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = o.c;
+    ctx.beginPath(); ctx.arc(0, -R * 0.08, R * 1.32, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-R * 1.05, R * 0.55); ctx.quadraticCurveTo(0, R * 1.95, R * 1.05, R * 0.55); ctx.lineTo(R * 0.6, R * 1.25); ctx.lineTo(-R * 0.6, R * 1.25); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = Math.max(0.7, R * 0.12);
+    ctx.beginPath(); ctx.arc(0, -R * 0.08, R * 1.12, 3.6, 5.8); ctx.stroke();
+    ctx.restore();
+  }
+  // a head of short curls
+  function kCurls(it, p, R, col, zb) {
+    var off = [[0, 0.045, 0], [-0.03, 0.035, 0], [0.03, 0.035, 0], [-0.045, 0.012, -0.01], [0.045, 0.012, -0.01], [0, 0.03, -0.02]];
+    for (var i = 0; i < off.length; i++) it.push({ k: 'pt', zb: (zb || -0.05) - i * 0.001, p: [p[0] + off[i][0] * R / 5, p[1] + off[i][1] * R / 5, p[2] + off[i][2] - 0.012], r: R * 0.46, pal: P3(col) });
+  }
+  function kDrawMeter(ctx, x, y, kq, o) {
+    var W = o.w || 36, H = o.h || 7;
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(140,160,190,0.3)'; kRoundRect(ctx, -W / 2, -H / 2, W, H, H / 2); ctx.fill();
+    ctx.fillStyle = o.c; kRoundRect(ctx, -W / 2, -H / 2, Math.max(H, W * clamp(o.v, 0, 1)), H, H / 2); ctx.fill();
+    if (o.best) {
+      var R = H * 0.95, bx = W / 2 + R + 3;
+      ctx.fillStyle = o.c; ctx.beginPath(); ctx.arc(bx, 0, R, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.1, R * 0.26); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(bx - R * 0.45, 0); ctx.lineTo(bx - R * 0.1, R * 0.36); ctx.lineTo(bx + R * 0.48, -R * 0.32); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function kDrawHeart(ctx, x, y, kq, o) {
+    var s = o.size;
+    if (!(o.al > 0.01) || !(s > 0.5)) return;
+    ctx.save(); ctx.globalAlpha *= Math.min(1, o.al); ctx.translate(x, y); ctx.fillStyle = o.c;
+    ctx.beginPath(); ctx.moveTo(0, s * 0.38);
+    ctx.bezierCurveTo(-s * 1.15, -s * 0.35, -s * 0.45, -s * 1.08, 0, -s * 0.42);
+    ctx.bezierCurveTo(s * 0.45, -s * 1.08, s * 1.15, -s * 0.35, 0, s * 0.38);
+    ctx.fill(); ctx.restore();
+  }
+  // a small mortarboard sitting on a head of radius size
+  function kDrawCap(ctx, x, y, kq, o) {
+    var R = o.size * kq;
+    if (!(R > 1)) return;
+    ctx.save(); ctx.translate(x, y - R * 0.98);
+    ctx.fillStyle = '#1f2633';
+    ctx.fillRect(-R * 0.55, -R * 0.05, R * 1.1, R * 0.42);
+    ctx.beginPath(); ctx.moveTo(-R * 1.3, 0); ctx.lineTo(0, -R * 0.44); ctx.lineTo(R * 1.3, 0); ctx.lineTo(0, R * 0.44); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = o.c || '#e9a23b'; ctx.lineWidth = Math.max(0.8, R * 0.16); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(R * 1.0, R * 0.12); ctx.lineTo(R * 1.0, R * 0.72); ctx.stroke();
+    ctx.restore();
+  }
+
+  // a head with a hairstyle: short, long, bun, curly or a headscarf, plus a fringe
+  function kHead(it, p, R, P, extra) {
+    var Rw = R / 90, look = P.look || 'short', hair = P.hair || '#2a2320';
+    if (look === 'scarf') it.push({ k: 'sprite', zb: -0.06, p: p, size: R, c: P.scarf || '#7a4fb0', draw: kDrawScarf });
+    else if (look === 'curly') kCurls(it, p, R, hair, -0.05);
+    else {
+      if (look === 'long') it.push({ k: 'pt', zb: -0.06, p: [p[0], p[1] - 0.25 * Rw, p[2] - 0.02], r: R * 1.32, pal: P3(hair) });
+      it.push({ k: 'pt', zb: -0.055, p: [p[0], p[1] + 0.4 * Rw, p[2] - 0.015], r: R * 1.06, pal: P3(hair) });
+      if (look === 'bun') it.push({ k: 'pt', zb: -0.07, p: [p[0], p[1] + 1.5 * Rw, p[2] - 0.02], r: R * 0.52, pal: P3(hair) });
+    }
+    var face = { k: 'pt', p: p, r: R, pal: P3(P.skin || '#eac1a0'), style: 'face' };
+    if (extra) { face.id = extra.id; face.label = extra.label; }
+    it.push(face);
+    if (look !== 'scarf' && look !== 'curly') it.push({ k: 'sprite', zb: 0.01, p: p, size: R, c: hair, v: P.fringe || 0, draw: kDrawFringe });
+  }
 
   /* ------------------------------------------------------------------ scenes, About */
   function scatterSample(r) {
@@ -1571,23 +1902,32 @@
 
     hoop: {
       pitch: 0.26, spanX: 3.4, spanY: 1.95, offY: 0.0, hoverYaw: 0.4, hoverPitch: 0.14,
-      init: function (s) { s.p0 = null; s.shots = []; s.hist = []; s.makes = 0; s.att = 0; s.streak = 0; s.r = rng(12); s.cur = null; },
-      show: function (s, e) { s.p0 = e.t; s.cur = null; },
+      init: function (s) { s.p0 = null; s.l0 = null; s.shots = []; s.hist = []; s.makes = 0; s.att = 0; s.streak = 0; s.r = rng(12); s.cur = null; },
+      tap: function (s, e) { s.l0 = e.t - 6200; },
       build: function (s, api) {
         var it = [], floor = -0.62, rim = [0.75, 0.44, -0.28], el = startPlay(s, api), i;
-        if (el > 2700 && api.hovering) { s.p0 = api.t; el = 0; s.cur = null; }
+        if (el > 2700) { s.p0 = api.t; el = 0; s.cur = null; }
         if (!s.cur) {
-          var ang = 0.35 + s.r() * 2.44, rr = 0.55 + s.r() * 0.5;
-          s.cur = { x: clamp(rim[0] + Math.cos(ang) * rr * 1.3, -1.35, 1.2), z: clamp(rim[2] + Math.sin(ang) * rr, -0.2, 0.45), make: s.r() < clamp(0.45 + 0.06 * s.streak, 0.3, 0.75), logged: false };
+          var ang = 0.12 * Math.PI + s.r() * 0.76 * Math.PI, rr = 0.34 + s.r() * 0.66;
+          var sx0 = clamp(rim[0] + Math.cos(ang) * rr, -0.06, 1.56), sz0 = clamp(rim[2] + Math.sin(ang) * rr, -0.6, 0.54);
+          var dd = Math.sqrt((sx0 - rim[0]) * (sx0 - rim[0]) + (sz0 - rim[2]) * (sz0 - rim[2])), three = dd > 0.77 || (Math.abs(sx0 - rim[0]) > 0.754 && sz0 < -0.124);
+          s.cur = { x: sx0, z: sz0, three: three, make: s.r() < clamp((three ? 0.36 : 0.48) + 0.06 * s.streak, 0.25, 0.75), logged: false };
         }
         var start = [s.cur.x, 0.05, s.cur.z], shot = 1100, fall = 420, ball, rot = el * 0.012, alpha = 1, msg = null, wig = 0;
-        it.push({ k: 'pl', layer: 0, pts: [[-1.55, floor, -0.7], [1.35, floor, -0.7], [1.35, floor, 0.55], [-1.55, floor, 0.55]], closed: true, fill: 'rgba(241,213,166,0.7)', col: 'rgba(196,150,90,0.6)' });
-        for (i = 0; i < 6; i++) it.push({ k: 'ln', layer: 0, zb: 1, a: [-1.55 + i * 0.48, floor, -0.7], b: [-1.55 + i * 0.48, floor, 0.55], col: 'rgba(196,150,90,0.18)' });
-        it.push({ k: 'pl', layer: 0, zb: 2, pts: [[0.47, floor, -0.62], [1.03, floor, -0.62], [1.03, floor, 0.12], [0.47, floor, 0.12]], closed: true, fill: 'rgba(235,130,60,0.3)', col: 'rgba(255,255,255,0.95)', w: 1.2 });
-        it.push({ k: 'pl', layer: 0, zb: 3, pts: ring([0.75, floor, 0.12], 0.26, 24, 'xz'), closed: true, col: 'rgba(255,255,255,0.95)', w: 1.2 });
-        var arc = [];
-        for (i = 0; i <= 30; i++) { var a3 = 0.12 * Math.PI + i / 30 * 0.76 * Math.PI; arc.push([rim[0] + Math.cos(a3) * 1.18, floor, rim[2] + Math.sin(a3) * 0.78]); }
-        it.push({ k: 'pl', layer: 0, zb: 3, pts: arc, col: 'rgba(255,255,255,0.95)', w: 1.3 });
+        // a half court drawn to scale around the basket, with the three-point line centred on it
+        kStage(it, -1.86, 1.8, -0.86, 0.76, floor);
+        var CX0 = -0.15, CX1 = 1.65, BZ = -0.7, FZ = 0.62, W = 'rgba(255,255,255,0.95)';
+        it.push({ k: 'pl', layer: 0, pts: [[CX0, floor, BZ], [CX1, floor, BZ], [CX1, floor, FZ], [CX0, floor, FZ]], closed: true, fill: 'rgba(241,213,166,0.92)', col: W, w: 1.4 });
+        for (i = 1; i < 9; i++) it.push({ k: 'ln', layer: 0, zb: 1, a: [CX0 + i * 0.2, floor, BZ], b: [CX0 + i * 0.2, floor, FZ], col: 'rgba(196,150,90,0.2)' });
+        it.push({ k: 'pl', layer: 0, zb: 2, pts: [[0.47, floor, BZ], [1.03, floor, BZ], [1.03, floor, -0.02], [0.47, floor, -0.02]], closed: true, fill: 'rgba(235,130,60,0.3)', col: W, w: 1.2 });
+        it.push({ k: 'pl', layer: 0, zb: 3, pts: ring([0.75, floor, -0.02], 0.2, 24, 'xz'), closed: true, col: W, w: 1.2 });
+        var rest = [];
+        for (i = 0; i <= 12; i++) { var a4 = i / 12 * Math.PI; rest.push([rim[0] + Math.cos(a4) * 0.14, floor, rim[2] + Math.sin(a4) * 0.14]); }
+        it.push({ k: 'pl', layer: 0, zb: 3, pts: rest, col: W, w: 1.1 });
+        var R3 = 0.77, C3 = 0.754, zm = rim[2] + Math.sqrt(R3 * R3 - C3 * C3), th1 = Math.atan2(zm - rim[2], C3), line3 = [[rim[0] + C3, floor, BZ]];
+        for (i = 0; i <= 36; i++) { var a3 = th1 + i / 36 * (Math.PI - 2 * th1); line3.push([rim[0] + Math.cos(a3) * R3, floor, rim[2] + Math.sin(a3) * R3]); }
+        line3.push([rim[0] - C3, floor, BZ]);
+        it.push({ k: 'pl', layer: 0, zb: 3, pts: line3, col: W, w: 1.3 });
         s.shots.forEach(function (sh) {
           if (sh.make) it.push({ k: 'pl', layer: 0, zb: 6, pts: ring([sh.x, floor, sh.z], 0.05, 12, 'xz'), closed: true, col: '#16a34a', w: 1.8 });
           else {
@@ -1595,8 +1935,8 @@
             it.push({ k: 'ln', layer: 0, zb: 6, a: [sh.x - 0.04, floor, sh.z + 0.04], b: [sh.x + 0.04, floor, sh.z - 0.04], col: '#dc2626', w: 1.8 });
           }
         });
-        it.push({ k: 'box', min: [rim[0] - 0.03, floor, -0.62], max: [rim[0] + 0.03, 0.6, -0.56], pal: P3('#8b95a7') });
-        it.push({ k: 'box', min: [rim[0] - 0.02, 0.52, -0.56], max: [rim[0] + 0.02, 0.56, -0.5], pal: P3('#8b95a7') });
+        it.push({ k: 'box', min: [rim[0] - 0.03, floor, -0.81], max: [rim[0] + 0.03, 0.6, -0.75], pal: P3('#8b95a7') });
+        it.push({ k: 'box', min: [rim[0] - 0.02, 0.52, -0.75], max: [rim[0] + 0.02, 0.56, -0.5], pal: P3('#8b95a7') });
         it.push({ k: 'box', min: [rim[0] - 0.36, 0.32, -0.52], max: [rim[0] + 0.36, 0.86, -0.48], pal: P3('#f3f6f9'), a: 0.97 });
         it.push({ k: 'pl', zb: 0.05, pts: [[rim[0] - 0.36, 0.32, -0.475], [rim[0] + 0.36, 0.32, -0.475], [rim[0] + 0.36, 0.86, -0.475], [rim[0] - 0.36, 0.86, -0.475]], closed: true, col: '#e04a3a', w: 1.4 });
         it.push({ k: 'pl', zb: 0.05, pts: [[rim[0] - 0.12, 0.42, -0.475], [rim[0] + 0.12, 0.42, -0.475], [rim[0] + 0.12, 0.6, -0.475], [rim[0] - 0.12, 0.6, -0.475]], closed: true, col: '#e04a3a', w: 1.6 });
@@ -1607,7 +1947,7 @@
           var v = (el - shot) / fall;
           if (v < 1) { ball = [rim[0], lerp(rim[1] + 0.1, 0.04, ease(v)), rim[2]]; wig = Math.sin(v * Math.PI) * 0.07; }
           else { var w2 = clamp((el - shot - fall) / 700, 0, 1); ball = [rim[0] - w2 * 0.25, floor + 0.11 + 0.32 * Math.abs(Math.sin(w2 * Math.PI * 1.5)) * (1 - w2), rim[2] + w2 * 0.2]; }
-          msg = { text: '+2', col: '#e4572e' };
+          msg = { text: s.cur.three ? '+3' : '+2', col: '#e4572e' };
         } else {
           var m = clamp((el - shot) / 800, 0, 1);
           ball = lerp3([rim[0] - 0.12, rim[1] + 0.12, rim[2]], [rim[0] - 0.6, floor + 0.11, 0.25], m); ball[1] += 0.4 * 4 * m * (1 - m);
@@ -1640,10 +1980,13 @@
         it.push({ k: 'box', min: [px + 0.015, floor + jump, pz - 0.025], max: [px + 0.055, floor + 0.22 + jump, pz + 0.025], pal: P3('#2b3a4f') });
         it.push({ k: 'cyl', b: [px, floor + 0.22 + jump, pz], r: 0.075, h: 0.22, n: 14, pal: P3('#1f6f9f') });
         it.push({ k: 'txt', layer: 3, p: [px, floor + 0.33 + jump, pz + 0.08], text: '23', size: 8, weight: 700, col: '#ffffff' });
-        it.push({ k: 'pt', p: [px, floor + 0.52 + jump, pz], r: 6.5, pal: P3('#e8b88f'), style: 'face' });
+        // short black hair with a fringe falling over her forehead
+        it.push({ k: 'pt', zb: -0.05, p: [px, floor + 0.548 + jump, pz - 0.02], r: 7.2, pal: P3('#17181d') });
+        it.push({ k: 'pt', p: [px, floor + 0.52 + jump, pz], r: 6.5, pal: P3('#efc9a3'), style: 'face' });
+        it.push({ k: 'sprite', zb: 0.01, p: [px, floor + 0.52 + jump, pz], size: 6.5, c: '#17181d', draw: kDrawFringe });
         [-1, 1].forEach(function (sd) {
           var sh = [px + sd * 0.07, floor + 0.42 + jump, pz], hd = up ? [px + sd * 0.04, floor + 0.64 + jump, pz] : [px + sd * 0.11, floor + 0.26 + jump, pz + 0.02];
-          it.push({ k: 'ln', a: sh, b: hd, col: '#e8b88f', w: 3 });
+          it.push({ k: 'ln', a: sh, b: hd, col: '#efc9a3', w: 3 });
         });
         var hot = s.streak >= 3;
         if (hot && el < shot && !REDUCED) {
@@ -1664,14 +2007,35 @@
         var hgt = clamp((ball[1] - floor) / 1.6, 0, 0.75);
         it.push({ k: 'pl', layer: 0, zb: 10, pts: ring([ball[0], floor, ball[2]], 0.1 * (1 - hgt), 16, 'xz'), closed: true, fill: 'rgba(80,50,20,' + (0.2 * alpha) + ')' });
         it.push({ k: 'pt', p: ball, r: 8.5, pal: P3('#ee7b30'), a: alpha, style: 'basket', rot: rot });
+        // the story: raw split after a make and after a miss, then the Bayesian correction
         var am = 0, an = 0, bm = 0, bn = 0;
         for (var hi2 = 1; hi2 < s.hist.length; hi2++) { if (s.hist[hi2 - 1]) { an++; am += s.hist[hi2]; } else { bn++; bm += s.hist[hi2]; } }
-        var pA = (am + 1) / (an + 2), pB = (bm + 1) / (bn + 2);
-        it.push({ k: 'box', min: [-1.62, 0.06, -0.66], max: [-0.42, 0.72, -0.62], pal: P3('#1f2a3a') });
-        it.push({ k: 'txt', layer: 6, p: [-1.54, 0.62, -0.6], text: 'P(make)', size: 8.5, weight: 700, col: '#ffd166', align: 'left' });
-        it.push({ k: 'txt', layer: 6, p: [-1.54, 0.47, -0.6], text: 'after a make  ' + Math.round(pA * 100) + '%', size: 7.5, weight: 700, col: '#ff9f43', align: 'left' });
-        it.push({ k: 'txt', layer: 6, p: [-1.54, 0.33, -0.6], text: 'after a miss  ' + Math.round(pB * 100) + '%', size: 7.5, weight: 700, col: '#5ec8bb', align: 'left' });
-        it.push({ k: 'txt', layer: 6, p: [-1.54, 0.18, -0.6], text: 'FG ' + s.makes + '/' + s.att + (hot ? ', on fire' : ''), size: 7.5, weight: 600, col: hot ? '#ff9f43' : '#9fd3e0', align: 'left' });
+        var pA = (am + 1) / (an + 2), pB = (bm + 1) / (bn + 2), pc = (s.makes + 1) / (s.att + 2);
+        var cyc = kLoop(s, api, 12000, 9000), corr = ease(kPh(cyc, 7000, 7900)) * (1 - ease(kPh(cyc, 11000, 11900)));
+        var vA = lerp(pA, pc + 0.012, corr), vB = lerp(pB, pc - 0.012, corr);
+        it.push({ k: 'box', min: [-1.78, floor, -0.7], max: [-0.52, floor + 0.07, -0.44], pal: P3('#dfe6ee') });
+        [[vA, '#ee7b30', -1.5, 'after make'], [vB, '#2a9d8f', -0.8, 'after miss']].forEach(function (b) {
+          var h = 0.05 + 0.85 * b[0], x = b[2];
+          it.push({ k: 'box', min: [x - 0.11, floor + 0.07, -0.64], max: [x + 0.11, floor + 0.07 + h, -0.5], pal: P3(b[1]) });
+          it.push({ k: 'txt', layer: 6, p: [x, floor + 0.14 + h, -0.57], text: Math.round(b[0] * 100) + '%', size: 9, weight: 700, col: b[1] });
+          it.push({ k: 'txt', layer: 6, p: [x, floor - 0.07, -0.42], text: b[3], size: 7, weight: 600, col: '#4b5c72' });
+        });
+        var last = s.hist.slice(-10), off = 10 - last.length, run = 0;
+        for (i = last.length - 1; i >= 0 && last[i]; i--) run++;
+        for (i = 0; i < 10; i++) {
+          var hv = i >= off ? last[i - off] : -1, rx = -1.6 + i * 0.094;
+          it.push({ k: 'box', layer: 2, min: [rx, 0.56, -0.66], max: [rx + 0.074, 0.63, -0.6], pal: P3(hv === 1 ? '#ee7b30' : hv === 0 ? '#c9d2dc' : '#eef2f6'), a: hv === -1 ? 0.55 : 1 });
+        }
+        if (run >= 3) kBeam(it, [[-1.6 + (10 - run) * 0.094, 0.665, -0.6], [-1.6 + 9 * 0.094 + 0.074, 0.665, -0.6]], '#ff9f43', 0.85, 2.2, 3);
+        it.push({ k: 'txt', layer: 6, p: [-1.13, 0.75, -0.6], text: run >= 3 ? 'streak of ' + run : 'last 10 shots', size: 7.5, weight: 600, col: run >= 3 ? '#e4572e' : '#4b5c72' });
+        var swp = kPh(cyc, 6300, 7300);
+        if (swp > 0 && swp < 1) {
+          var sx = lerp(-1.84, -0.46, ease(swp));
+          it.push({ k: 'poly', layer: 5, pts: [[sx - 0.06, floor + 0.07, -0.44], [sx + 0.06, floor + 0.07, -0.44], [sx + 0.06, 0.4, -0.44], [sx - 0.06, 0.4, -0.44]], fill: 'rgba(79,163,224,0.2)' });
+          kBeam(it, [[sx, floor + 0.07, -0.43], [sx, 0.4, -0.43]], '#4fa3e0', 1, 1.4, 5);
+        }
+        kChip(it, [-1.13, 0.97, -0.6], 'Bayesian correction', '#24517f', kPh(cyc, 6100, 6400) * (1 - kPh(cyc, 7700, 8000)));
+        kChip(it, [-1.13, 0.97, -0.6], 'cold hand mostly disappears', '#21867a', kPh(cyc, 7900, 8300) * (1 - kPh(cyc, 10900, 11300)));
         return it;
       }
     },
@@ -1690,16 +2054,20 @@
         for (var i = 0; i < 26; i++) for (var row = 0; row < 2; row++) s.crowd.push({ p: [-1.7 + i * 0.136, -0.33 + row * 0.08, -1.0 - row * 0.09], c: cols[Math.floor(r() * 6)], ph: r() * 6.28 });
         for (var sd = -1; sd <= 1; sd += 2) for (i = 0; i < 11; i++) for (row = 0; row < 2; row++) s.crowd.push({ p: [sd * (1.85 + row * 0.09), -0.33 + row * 0.08, -0.85 + i * 0.17], c: cols[Math.floor(r() * 6)], ph: r() * 6.28 });
       },
-      show: show0,
       tap: function (s, e) { s.fans = !s.fans; s.fanT = e.t; s.p0 = e.t; },
       build: function (s, api) {
         var it = [], g = -0.4, el = startPlay(s, api), i, step = 560, n = s.seq.length - 1, t = api.t;
-        if (el > n * step + 900 && api.hovering) { s.p0 = api.t; el = 0; }
+        if (el > n * step + 900) { s.p0 = api.t; el = 0; }
+        var cyc = kLoop(s, api, 12000, 4000), Lf = cyc / 3000, L = Math.floor(Lf) % 4, lu = ease(kPh(Lf - Math.floor(Lf), 0.8, 1));
+        var HZ = [[[0.35, -0.3, 0.42, 0.3], [-0.2, 0.35, 0.36, 0.22], [0.9, 0.05, 0.3, 0.32]], [[-0.6, -0.25, 0.42, 0.28], [0.3, 0.42, 0.36, 0.2], [-1.05, 0.12, 0.3, 0.3]],
+          [[0.0, 0.0, 0.5, 0.34], [1.0, -0.42, 0.3, 0.22], [-0.95, -0.45, 0.3, 0.22]], [[0.62, 0.45, 0.42, 0.25], [-0.42, -0.42, 0.4, 0.24], [1.1, -0.1, 0.26, 0.3]]];
+        var zones = HZ[L].map(function (z, zi) { var z2 = HZ[(L + 1) % 4][zi]; return [lerp(z[0], z2[0], lu), lerp(z[1], z2[1], lu), lerp(z[2], z2[2], lu), lerp(z[3], z2[3], lu)]; });
+        kStage(it, -2.12, 2.12, -1.34, 1.02, g - 0.02);
         for (i = 0; i < 8; i++) {
           var x0 = -1.6 + i * 0.4;
           it.push({ k: 'pl', layer: 0, pts: [[x0, g, -0.8], [x0 + 0.4, g, -0.8], [x0 + 0.4, g, 0.8], [x0, g, 0.8]], closed: true, fill: i % 2 ? '#43a047' : '#4caf50' });
         }
-        [[0.35, -0.3, 0.42, 0.3], [-0.2, 0.35, 0.36, 0.22], [0.9, 0.05, 0.3, 0.32]].forEach(function (hz, hi) {
+        zones.forEach(function (hz, hi) {
           var pts = [];
           for (var a = 0; a < 24; a++) { var th = a / 24 * 6.2832; pts.push([hz[0] + Math.cos(th) * hz[2], g, hz[1] + Math.sin(th) * hz[3]]); }
           it.push({ k: 'pl', layer: 0, zb: 2 + hi, pts: pts, closed: true, fill: ['rgba(255,214,90,0.28)', 'rgba(255,160,60,0.24)', 'rgba(255,214,90,0.2)'][hi] });
@@ -1716,7 +2084,8 @@
         it.push({ k: 'box', layer: 0, zb: -2, min: [-1.8, g - 0.02, -1.25], max: [1.8, -0.28, -0.9], pal: P3('#cfd8e3') });
         it.push({ k: 'box', layer: 0, zb: -2, min: [-2.02, g - 0.02, -0.95], max: [-1.78, -0.28, 0.95], pal: P3('#cfd8e3') });
         it.push({ k: 'box', layer: 0, zb: -2, min: [1.78, g - 0.02, -0.95], max: [2.02, -0.28, 0.95], pal: P3('#cfd8e3') });
-        var fanA = s.fans ? clamp((t - s.fanT) / 500, 0, 1) : clamp(1 - (t - s.fanT) / 500, 0, 1);
+        var auto = clamp(1 - kPh(cyc, 9000, 9500) + kPh(cyc, 11300, 11800), 0, 1);
+        var fanA = (s.fans ? clamp((t - s.fanT) / 500, 0, 1) : clamp(1 - (t - s.fanT) / 500, 0, 1)) * auto;
         if (fanA > 0.02) s.crowd.forEach(function (f) { var jump = REDUCED ? 0 : Math.max(0, Math.sin(t * 0.008 + f.ph)) * 0.03; it.push({ k: 'pt', layer: 1, p: [f.p[0], f.p[1] + 0.05 + jump, f.p[2]], r: 2.6, pal: P3(f.c), a: fanA }); });
         var k = el < n * step ? Math.floor(el / step) : n - 1, u = el < n * step ? (el % step) / step : 1;
         var from = s.A[s.seq[k]], to = s.A[s.seq[k + 1]];
@@ -1732,7 +2101,11 @@
         for (i = 6; i >= 0; i--) trail.push(bpos(clamp(u - i * 0.05, 0, 1)));
         it.push({ k: 'pl', layer: 3, pts: trail, col: 'rgba(255,255,255,0.55)', w: 2 });
         it.push({ k: 'pt', layer: 3, p: bpos(u), r: 4.6, pal: P3('#fbfcfd'), style: 'soccer', rot: el * 0.01 });
-        it.push({ k: 'txt', layer: 6, p: [0, g, 1.02], text: s.fans ? 'with fans (tap to empty the stands)' : 'no fans, the natural experiment', size: 9.5, weight: 600, col: '#2b3a4f' });
+        kChip(it, [-1.42, 0.06, -1.08], 'league ' + 'ABCD'.charAt(L) + ' of 4', '#24517f', 1, 8.5);
+        kChip(it, [1.36, 0.06, -1.08], 'no spectators', '#6b7a90', s.fans ? 1 - auto : 1, 8.5);
+        var rc = clamp(1 - kPh(cyc, 5700, 6100) + kPh(cyc, 11600, 12000), 0, 1);
+        kChip(it, [0, g, 1.14], 'similar network structure', '#21867a', rc, 9);
+        kChip(it, [0, g, 1.14], 'different territory', '#c2611f', 1 - rc, 9);
         return it;
       }
     },
@@ -1753,75 +2126,98 @@
         for (i = 0; i < 16; i++) s.drops.push([-0.85 + r() * 0.5, r(), 0.0 + r() * 0.15]);
         s.p0 = null;
       },
-      show: show0,
       build: function (s, api) {
-        var el = startPlay(s, api), it = [], floor = -0.55, raining = api.hovering || el < 3200, i, t = api.t;
+        var it = [], floor = -0.55, i, t = api.t, cyc = kLoop(s, api, 12000, 9000);
+        kStage(it, -1.82, 1.68, -0.5, 0.54, floor);
         var STR = ['#08306b', '#2171b5', '#6baed6', '#c6dbef', '#fee0d2', '#fc9272', '#de2d26', '#67000d'].map(hex);
         var TMP = ['#2b6cb0', '#63b3ed', '#9ae6b4', '#f6e05e', '#f6ad55'].map(hex);
         it.push({ k: 'pl', layer: 0, pts: [[-1.7, -0.58, -0.32], [-0.48, -0.58, -0.32], [-0.48, 0.72, -0.32], [-1.7, 0.72, -0.32]], closed: true, fill: 'rgba(196,226,244,0.85)', col: 'rgba(150,190,220,0.9)', w: 1 });
         it.push({ k: 'pl', layer: 0, zb: 2, pts: s.map, closed: true, fill: '#e3f1d9', col: '#7fb276', w: 1.2 });
-        s.cities.forEach(function (c) {
-          var tw = REDUCED ? 1 : 0.85 + 0.15 * Math.sin(t * 0.004 + c.ph);
-          it.push({ k: 'pt', layer: 1, p: [c.p[0], c.p[1], -0.28], r: 3.2 * tw, pal: palFrom(cmap(TMP, c.temp)) });
+        // each city is a pin standing out of the map, taller where it is warmer
+        s.cities.forEach(function (c, ci) {
+          var g = REDUCED ? 1 : ease(kPh(cyc, 200 + ci * 45, 900 + ci * 45)) * (1 - kPh(cyc, 11300, 11800)), L = (0.04 + c.temp * 0.2) * g, col = cmap(TMP, c.temp);
+          if (g <= 0.01) return;
+          it.push({ k: 'cyl', layer: 1, b: [c.p[0], c.p[1], -0.31], axis: 'z', r: 0.012, h: L, n: 8, pal: palFrom(mix(col, hex('#8a9bb0'), 0.35)) });
+          it.push({ k: 'pt', layer: 2, p: [c.p[0], c.p[1], -0.31 + L], r: 3.1, pal: palFrom(col) });
         });
-        it.push({ k: 'pl', layer: 0, zb: 1, pts: [[-1.75, floor, -0.4], [1.6, floor, -0.4], [1.6, floor, 0.45], [-1.75, floor, 0.45]], closed: true, fill: 'rgba(236,243,248,0.9)' });
         for (i = 0; i < s.bars.length; i++) {
-          var b = s.bars[i], gr = REDUCED ? 1 : backOut((el - i * 30) / 700), x0 = -0.12 + i * 0.064;
+          var b = s.bars[i], gr = REDUCED ? 1 : backOut(kPh(cyc, 1600 + i * 95, 2300 + i * 95)) * (1 - kPh(cyc, 11300, 11800)), x0 = -0.12 + i * 0.064;
+          if (gr <= 0.005) continue;
           it.push({ k: 'box', min: [x0, floor, -0.15], max: [x0 + 0.055, floor + Math.max(0.01, b.h * gr), 0.15], pal: palFrom(cmap(STR, b.a)) });
         }
         var trend = [];
-        for (i = 0; i <= 25; i++) { var tt = i / 25, rv = REDUCED ? 1 : clamp((el - 900) / 900, 0, 1); if (tt <= rv) trend.push([-0.09 + i * 0.064, floor + 0.2 + 0.5 * tt * tt + 0.06, 0.16]); }
-        if (trend.length > 1) it.push({ k: 'pl', layer: 3, pts: trend, col: '#c0392b', w: 2 });
-        [[-0.75, 0.62, 0.05, 10], [-0.6, 0.7, 0.07, 13], [-0.45, 0.62, 0.05, 10], [-0.6, 0.57, 0.1, 9]].forEach(function (c) {
-          it.push({ k: 'pt', layer: 3, p: [c[0], c[1], c[2]], r: c[3], pal: P3('#ffffff') });
-        });
-        if (raining && !REDUCED) {
-          for (var d = 0; d < s.drops.length; d++) {
-            var dr = s.drops[d], f = (t * 0.0011 + dr[1]) % 1, y = 0.5 - f * 0.95;
-            it.push({ k: 'ln', layer: 3, a: [dr[0], y, dr[2]], b: [dr[0] - 0.02, y - 0.08, dr[2]], col: 'rgba(74,144,217,' + (0.85 * (1 - f * 0.6)) + ')', w: 1.4 });
-          }
-        }
+        var rv = REDUCED ? 1 : kPh(cyc, 4300, 6300) * (1 - kPh(cyc, 11300, 11800));
+        for (i = 0; i <= 25; i++) { var tt = i / 25; trend.push([-0.09 + i * 0.064, floor + 0.2 + 0.5 * tt * tt + 0.06, 0.16]); }
+        kBeam(it, kPart(trend.slice(0, 18), clamp(rv / 0.68, 0, 1)), '#d4793a', 0.9, 1.8, 3);
+        if (rv > 0.68) kBeam(it, kPart(trend.slice(17), (rv - 0.68) / 0.32), '#c0392b', 1, 2.6, 3);
+        kChip(it, [0.7, 0.72, 0.1], 'warming has picked up speed', '#b23a2e', kPh(cyc, 6300, 6700) * (1 - kPh(cyc, 11000, 11400)), 8.5);
+        kChip(it, [0.7, 0.72, 0.1], '142 years of records', '#24517f', kPh(cyc, 1500, 1900) * (1 - kPh(cyc, 6100, 6400)), 8.5);
+        kChip(it, [-1.09, 0.86, -0.3], '76 UK cities', '#21867a', kPh(cyc, 300, 700) * (1 - kPh(cyc, 11000, 11400)), 8.5);
         var sun = [1.35, 0.42, 0];
         it.push({ k: 'pt', layer: 3, p: sun, r: 12, pal: P3('#ffc83d') });
         for (var k = 0; k < 8; k++) {
           var an = k / 8 * 6.2832 + (REDUCED ? 0 : t * 0.0006);
           it.push({ k: 'ln', layer: 3, a: [sun[0] + Math.cos(an) * 0.21, sun[1] + Math.sin(an) * 0.21, 0], b: [sun[0] + Math.cos(an) * 0.3, sun[1] + Math.sin(an) * 0.3, 0], col: '#ffa41b', w: 1.6 });
         }
-        it.push({ k: 'txt', layer: 6, p: [-1.09, -0.68, -0.3], text: 'spatial snapshot', size: 9.5, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 6, p: [0.7, floor - 0.12, 0.3], text: 'century-long trend', size: 9.5, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [-1.09, floor + 0.004, 0.22], text: 'spatial snapshot', size: 9, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [0.7, floor + 0.004, 0.36], text: 'century-long trend', size: 9, weight: 600, col: '#4b5c72' });
         return it;
       }
     },
 
     equalizer: {
-      pitch: 0.42, spanX: 3.5, spanY: 2.1, offY: 0.0, hoverYaw: 0.45, hoverPitch: 0.16,
-      init: function (s) { s.p0 = null; },
-      show: show0,
+      pitch: 0.42, spanX: 3.5, spanY: 2.1, offY: 0.0,
+      init: function (s) { s.p0 = null; s.l0 = null; },
+      tap: function (s, e) { s.l0 = e.t - 3900; },
       build: function (s, api) {
-        var el = startPlay(s, api), it = [], n = 22, base = -0.55, i, t = api.t, cx = -0.25;
-        var energy = api.hovering ? 1 : (el < 2500 ? 1 - el / 2500 * 0.6 : 0.4);
+        var it = [], floor = -0.55, t = api.t, cyc = kLoop(s, api, 11500, 7600), i, k, n = 20, cx = -0.85, R = 0.55;
+        kStage(it, -1.78, 1.78, -0.78, 0.78, floor);
+        var surv = REDUCED ? 1 : kPh(cyc, 5000, 5800) * (1 - kPh(cyc, 10600, 11300));
+        var rock = { 18: 1, 19: 1, 0: 1, 1: 1, 2: 1 };
+        it.push({ k: 'pl', layer: 0, pts: ring([cx, floor + 0.002, 0], R + 0.1, 48, 'xz'), closed: true, col: 'rgba(42,157,143,0.35)', w: 1.2 });
         for (i = 0; i < n; i++) {
-          var a = i / n * 6.2832, x = cx + Math.cos(a) * 0.8, z = Math.sin(a) * 0.8;
-          var h = REDUCED ? 0.25 : 0.06 + energy * 0.55 * Math.pow(Math.abs(Math.sin(t * 0.0042 + i * 0.9) * Math.sin(t * 0.0017 + i * 0.35)), 0.8);
-          it.push({ k: 'box', min: [x - 0.045, base, z - 0.045], max: [x + 0.045, base + h, z + 0.045], pal: palFrom(hsl(185 - i * 7.5, 0.7, 0.55)) });
+          var a = i / n * 6.2832, x = cx + Math.cos(a) * R, z = Math.sin(a) * R, isR = !!rock[i];
+          var h = REDUCED ? 0.25 : 0.07 + 0.42 * Math.pow(Math.abs(Math.sin(t * 0.0042 + i * 0.9) * Math.sin(t * 0.0017 + i * 0.35)), 0.8) + (isR ? 0.12 * surv : 0);
+          var col = isR ? mix(hex('#e4572e'), hex('#f2a541'), (i + 2) % 20 / 5) : hsl(185 - i * 4, 0.55, 0.62);
+          it.push({ k: 'box', min: [x - 0.042, floor, z - 0.042], max: [x + 0.042, floor + h, z + 0.042], pal: palFrom(isR ? col : mix(col, WHITE, 0.15 * surv)) });
         }
-        it.push({ k: 'pl', layer: 0, pts: ring([cx, base, 0], 0.8, 40, 'xz'), closed: true, col: 'rgba(42,157,143,0.4)', w: 1.2 });
-        var beat = REDUCED ? 0.4 : (0.5 + 0.5 * Math.sin(t * 0.0084)) * energy, bob = REDUCED ? 0 : Math.sin(t * 0.003) * 0.04;
-        it.push({ k: 'sprite', layer: 3, p: [cx, 0.34 + bob, 0], size: 17, glow: beat, t: t, draw: drawBrain });
-        if (!REDUCED) {
-          var WORDS = ['\u266A', 'rock', '\u266B', 'metal', '\u266A', 'lo-fi', '\u266B', 'jazz'], NC = ['#2a9d8f', '#e9a23b', '#3d93c9', '#e76f51'];
-          for (var k = 0; k < WORDS.length; k++) {
-            var f = (t * 0.0003 + k / WORDS.length) % 1, ang = k * 0.8 + t * 0.0004, w = WORDS[k];
-            it.push({ k: 'txt', layer: 4, p: [cx + Math.cos(ang) * 0.95, -0.35 + f * 1.05, Math.sin(ang) * 0.6], text: w, size: w.length > 1 ? 9.5 : 15, weight: 600, col: NC[k % 4], alpha: (1 - f) * (0.45 + 0.55 * energy) });
+        var beat = REDUCED ? 0.4 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.0084)) * (0.6 + 0.4 * surv), bob = REDUCED ? 0 : Math.sin(t * 0.003) * 0.035;
+        it.push({ k: 'sprite', layer: 3, p: [cx, 0.3 + bob, 0], size: 16, glow: beat, t: t, draw: drawBrain });
+        var TB = [['anxiety', '#e9a23b'], ['depression', '#3d93c9'], ['insomnia', '#2a9d8f'], ['OCD', '#8f6bc9']], tx = [0.42, 0.78, 1.14, 1.5];
+        TB.forEach(function (tb, j) {
+          var lvl = REDUCED ? 0.45 : 0.32 + 0.1 * Math.sin(t * 0.0021 + j * 1.7) + (j === 1 ? 0.28 * surv : 0);
+          it.push({ k: 'pl', layer: 0, zb: 4, pts: ring([tx[j], floor + 0.003, 0], 0.11, 18, 'xz'), closed: true, fill: 'rgba(40,50,70,0.12)' });
+          it.push({ k: 'cyl', b: [tx[j], floor, 0], r: 0.072, h: lvl * 0.7, n: 16, pal: P3(tb[1]) });
+          it.push({ k: 'cyl', layer: 2, b: [tx[j], floor, 0], r: 0.085, h: 0.72, n: 16, pal: P3('#dbe9f4'), a: 0.22 });
+          it.push({ k: 'txt', layer: 6, p: [tx[j], j % 2 ? floor - 0.27 : floor - 0.08, 0.14], text: tb[0], size: 8, weight: j === 1 && surv > 0.5 ? 700 : 500, col: j === 1 && surv > 0.5 ? '#2b6cb0' : '#4b5c72' });
+        });
+        function segP(idx) { var a = idx / n * 6.2832; return [cx + Math.cos(a) * R, floor + 0.3, Math.sin(a) * R]; }
+        function tubeP(j) { return [tx[j], floor + 0.74, 0]; }
+        // 64 tests flicker between genres and conditions, then FDR control clears all but one
+        var tests = REDUCED ? 64 : Math.round(64 * kPh(cyc, 300, 4200)), clear = REDUCED ? 1 : kPh(cyc, 4200, 5000);
+        if (!REDUCED && cyc < 5000) {
+          var kn = Math.floor(cyc / 90);
+          for (k = Math.max(0, kn - 5); k <= kn; k++) {
+            var age = (cyc - k * 90) / 450, al = (1 - age) * (1 - clear);
+            if (al <= 0.02 || age < 0) continue;
+            var sg = (k * 7 + 3) % n, tj = (k * 3 + 1) % 4;
+            kBeam(it, kArc(segP(sg), tubeP(tj), 0.32, 16), TB[tj][1], 0.55 * al, 1.1, 3);
           }
         }
-        var G = [['anxiety', '#e9a23b', 0.0], ['depression', '#3d93c9', 1.7], ['insomnia', '#2a9d8f', 3.1]];
-        G.forEach(function (gq, gi) {
-          var gx = 1.0 + gi * 0.36, lvl = REDUCED ? 0.5 : 0.35 + 0.25 * Math.sin(t * 0.0021 + gq[2]) * energy + 0.15 * energy;
-          it.push({ k: 'cyl', b: [gx, base, 0], r: 0.075, h: lvl * 0.8, n: 14, pal: P3(gq[1]) });
-          it.push({ k: 'cyl', layer: 2, b: [gx, base, 0], r: 0.085, h: 0.8, n: 14, pal: P3('#dbe9f4'), a: 0.2 });
-          it.push({ k: 'txt', layer: 6, p: [gx, gi === 1 ? base + 0.93 : base - 0.12, 0.12], text: gq[0], size: 8.5, col: '#4b5c72' });
-        });
+        if (surv > 0.01) {
+          var path = kArc(segP(0), tubeP(1), 0.42, 22);
+          kBeam(it, kPart(path, REDUCED ? 1 : kPh(cyc, 5000, 5700)), '#e4572e', surv, 2.2, 4);
+          if (!REDUCED) {
+            var fl = ((cyc - 5000) % 1300) / 1300;
+            it.push({ k: 'pt', layer: 5, p: kPart(path, fl)[kPart(path, fl).length - 1], r: 3, pal: palFrom(mix(hex('#e4572e'), WHITE, 0.6)), a: surv });
+          }
+          kPulse(it, [tx[1], floor + 0.003, 0], 0.12 + 0.08 * ((t * 0.001) % 1), '#3d93c9', 0.6 * surv * (1 - (t * 0.001) % 1));
+        }
+        kChip(it, [-0.85, 0.86, 0], 'tests run ' + tests + ' of 64', '#24517f', 1 - kPh(cyc, 4300, 4700), 8.5);
+        kChip(it, [-0.85, 0.86, 0], 'FDR control', '#6b7a90', kPh(cyc, 4300, 4700) * (1 - kPh(cyc, 5500, 5900)), 8.5);
+        kChip(it, [-0.85, 0.86, 0], 'one link survives every check', '#b5452c', kPh(cyc, 5600, 6000) * (1 - kPh(cyc, 10400, 10900)), 8.5);
+        kChip(it, [0.96, 0.86, 0], 'rock and metal \u2194 depression', '#b5452c', kPh(cyc, 6000, 6400) * (1 - kPh(cyc, 10400, 10900)), 8.5);
+        kChip(it, [0.96, 0.62, 0], 'direction unknown', '#6b7a90', kPh(cyc, 7200, 7600) * (1 - kPh(cyc, 10400, 10900)), 8);
         return it;
       }
     },
@@ -1838,7 +2234,6 @@
         var r = rng(61), C = [[0.86, 0.52], [1.06, 0.38], [1.24, 0.53]];
         s.space = C.map(function (c) { var pts = []; for (var k = 0; k < 7; k++) pts.push([c[0] + gauss(r) * 0.045, c[1] + gauss(r) * 0.035]); return pts; });
       },
-      show: show0,
       build: function (s, api) {
         var el = startPlay(s, api), it = [], kw = 0.2, x0 = -1.4, i, BEAT = 250, PH = 17 * BEAT;
         var keyTop = -0.44, sp = 0.0011, ix = Math.floor(el / PH) % s.songs.length, song = s.songs[ix], tl = el % PH;
@@ -1854,7 +2249,8 @@
           pts.forEach(function (q) { it.push({ k: 'pt', layer: 2, p: [q[0], q[1], -0.35], r: cur ? 2.8 : 2.2, pal: P3(cc), a: cur ? 1 : 0.45 }); });
           if (cur) it.push({ k: 'pt', layer: 3, p: [pts[0][0], pts[0][1], -0.34], r: 4.2, pal: P3('#ffffff'), hl: 0.6 + 0.4 * pul });
         });
-        it.push({ k: 'txt', layer: 6, p: [1.04, 0.22, -0.35], text: 'style space', size: 7.5, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [1.04, 0.22, -0.35], text: 'style space', size: 7.5, weight: 600, col: '#44546a' });
+        kStage(it, -1.64, 1.56, -0.58, 0.52, -0.64);
         it.push({ k: 'box', layer: 0, min: [-1.5, -0.64, -0.42], max: [1.42, -0.555, 0.38], pal: P3('#2b2f3a') });
         it.push({ k: 'box', layer: 0, zb: 1, min: [-1.5, -0.555, -0.44], max: [1.42, -0.32, -0.36], pal: P3('#2b2f3a') });
         var lit = {}, sparks = [];
@@ -1877,7 +2273,22 @@
           it.push({ k: 'box', layer: 2, min: [x, -0.44, -0.32], max: [x + kw * 0.6, -0.36, 0.06], pal: P3('#23262f') });
         });
         sparks.forEach(function (sp2) { [-0.06, 0, 0.06].forEach(function (dx, di) { it.push({ k: 'txt', layer: 6, p: [sp2[0] + dx * (1 + sp2[1]), -0.3 + sp2[1] * (0.12 + di * 0.05), -0.15], text: '\u2726', size: 8 + di * 2, col: song.col, alpha: 1 - sp2[1] }); }); });
-        it.push({ k: 'txt', layer: 6, p: [0.3, 0.68, -0.4], text: 'generated \u2726', size: 8.5, weight: 600, col: '#4b5c72', alpha: 0.85 });
+        it.push({ k: 'txt', layer: 6, p: [-1.28, 0.53, -0.4], text: 'generated \u2726', size: 8, align: 'left', weight: 600, col: '#44546a', alpha: 0.85 });
+        // each finished piece flies into style space and lands with its composer, whatever its mode
+        var fl = REDUCED ? 0 : kPh(tl, PH - 1500, PH - 600), land = REDUCED ? 0 : kPh(tl, PH - 600, PH - 80);
+        var cl = s.space[ix], ccx = 0, ccy = 0;
+        cl.forEach(function (q) { ccx += q[0] / cl.length; ccy += q[1] / cl.length; });
+        var orbA = [-0.05, -0.28, -0.1], orbB = [ccx, ccy, -0.33], path = kArc(orbA, orbB, 0.42, 24);
+        if (fl > 0 && fl < 1) {
+          var part = kPart(path, ease(fl)), head = part[part.length - 1];
+          kBeam(it, part, song.col, 0.9, 1.6, 4);
+          it.push({ k: 'pt', layer: 5, p: head, r: 5, pal: P3(song.col), hl: 0.6 });
+          kChip(it, [head[0], head[1] + 0.14, head[2]], song.mode, mj ? '#a37f2c' : '#2b6cb0', 1, 7.5);
+        }
+        if (land > 0 && land < 1) kPulse(it, orbB, 0.03 + 0.13 * land, song.col, 1 - land, 'xy');
+        var fa = REDUCED ? 0 : Math.min(kPh(tl, PH - 1650, PH - 1400), 1 - kPh(tl, PH - 350, PH - 100));
+        kChip(it, [0.86, 0.83, -0.36], 'composer explains about 1/5', '#24517f', 1 - fa, 8);
+        kChip(it, [0.86, 0.83, -0.36], 'mode barely changes it', '#7a6a3a', fa, 8);
         return it;
       }
     },
@@ -1885,9 +2296,10 @@
     eu: {
       pitch: 0.42, spanX: 3.5, spanY: 2.2, offY: 0.0, hoverYaw: 0.4, hoverPitch: 0.14,
       init: function (s) { s.p0 = null; },
-      show: show0,
       build: function (s, api) {
         var it = [], floor = -0.55, t = REDUCED ? 0 : api.t, sp = api.hovering ? 1.8 : 1, i, k;
+        kStage(it, -1.74, 1.68, -0.92, 0.92, floor);
+        var arr = [0, 0, 0];
         it.push({ k: 'pl', layer: 0, pts: [[-1.65, floor, -0.82], [1.55, floor, -0.82], [1.55, floor, 0.82], [-1.65, floor, 0.82]], closed: true, fill: '#e8f3e6', col: '#c5dcc2', w: 1 });
         var ROADS = [{ z: -0.58, col: '#e9a23b', lab: 'DiD' }, { z: 0, col: '#2a9d8f', lab: 'IV' }, { z: 0.58, col: '#e76f51', lab: 'RDD' }], end = [0.8, 0];
         function road(z0, u) { var a = [-1.3, z0], b = [-0.15, z0], m = 1 - u; return [m * m * a[0] + 2 * m * u * b[0] + u * u * end[0], m * m * a[1] + 2 * m * u * b[1] + u * u * end[1]]; }
@@ -1905,6 +2317,7 @@
           it.push({ k: 'txt', layer: 5, p: [sp0[0] - 0.11, floor + 0.26, sp0[1] - 0.11], text: R.lab, size: 9.5, weight: 700, col: '#ffffff' });
           for (var c = 0; c < 3; c++) {
             var f = REDUCED ? (c + 1) / 4 : ((t * 0.00026 * sp + c / 3 + ri * 0.17) % 1), pp = road(R.z, f), al = f > 0.88 ? (1 - f) / 0.12 : 1;
+            if (f > 0.84) arr[ri] = Math.max(arr[ri], Math.sin((f - 0.84) / 0.16 * Math.PI));
             it.push({ k: 'box', layer: 2, min: [pp[0] - 0.07, floor + 0.015, pp[1] - 0.035], max: [pp[0] + 0.07, floor + 0.065, pp[1] + 0.035], pal: P3(R.col), a: al });
             it.push({ k: 'box', layer: 2, min: [pp[0] - 0.035, floor + 0.065, pp[1] - 0.028], max: [pp[0] + 0.035, floor + 0.1, pp[1] + 0.028], pal: P3('#e6f4fb'), a: al });
           }
@@ -1935,98 +2348,134 @@
         var el = startPlay(s, api), px0 = 1.05, px1 = 1.6, py0 = floor + 0.04, py1 = floor + 0.52, pz = 0.5, zy = (py0 + py1) / 2;
         it.push({ k: 'poly', layer: 2, pts: [[px0, py0, pz], [px1, py0, pz], [px1, py1, pz], [px0, py1, pz]], fill: 'rgba(255,255,255,0.95)', stroke: '#c9d8e6', sw: 1 });
         it.push({ k: 'ln', layer: 3, a: [px0 + 0.03, zy, pz + 0.01], b: [px1 - 0.03, zy, pz + 0.01], col: 'rgba(75,92,114,0.7)', w: 1, dash: [3, 2] });
-        [['#e9a23b', -0.05, 0.05], ['#2a9d8f', 0.02, 0.17], ['#3d93c9', 0.0, 0.05]].forEach(function (e, ei) {
-          var ex = px0 + 0.12 + ei * 0.155, gg = REDUCED ? 1 : clamp((el - 300 - ei * 200) / 600, 0, 1);
+        kBeam(it, [[px0 + 0.03, zy, pz + 0.012], [px1 - 0.03, zy, pz + 0.012]], '#8a9bb0', 0.55, 1, 3);
+        [['#e9a23b', -0.05, 0.05], ['#2a9d8f', 0.02, 0.17], ['#e76f51', 0.0, 0.05]].forEach(function (e, ei) {
+          var ex = px0 + 0.12 + ei * 0.155, gg = REDUCED ? 1 : clamp((el - 300 - ei * 200) / 600, 0, 1), pul = arr[ei];
+          kBeam(it, kArc([0.82, floor + 0.04, 0], [ex, zy + e[1] * gg, pz + 0.03], 0.22, 16), e[0], 0.16 + 0.8 * pul, 1.1, 2);
           it.push({ k: 'ln', layer: 3, a: [ex, zy + (e[1] - e[2]) * gg, pz + 0.02], b: [ex, zy + (e[1] + e[2]) * gg, pz + 0.02], col: e[0], w: 2 });
-          it.push({ k: 'pt', layer: 4, p: [ex, zy + e[1] * gg, pz + 0.03], r: 3.4, pal: P3(e[0]) });
+          it.push({ k: 'pt', layer: 4, p: [ex, zy + e[1] * gg, pz + 0.03], r: 2.6 * (1 + 0.3 * pul), pal: P3(e[0]), hl: 0.5 * pul });
         });
-        it.push({ k: 'txt', layer: 6, p: [(px0 + px1) / 2, floor - 0.1, pz], text: 'growth effect \u2248 0', size: 9, weight: 600, col: '#4b5c72' });
+        var cyc = kLoop(s, api, 9000, 2000), ca = 1 - kPh(cyc, 4300, 4700) + kPh(cyc, 8600, 9000);
+        kChip(it, [0.62, floor - 0.14, pz], 'average effect \u2248 0', '#24517f', clamp(ca, 0, 1), 8.5);
+        kChip(it, [0.62, floor - 0.14, pz], 'varies with distance from the core', '#21867a', clamp(1 - ca, 0, 1), 8.5);
         return it;
       }
     },
 
     orderbook: {
-      yaw: -0.62, pitch: 0.36, sway: 0.08, spanX: 3.7, spanY: 2.25, offY: 0.02, hoverYaw: 0.36, hoverPitch: 0.12,
-      init: function (s) {
-        var r = rng(17), cols = ['#38bdf8', '#34d399', '#facc15'];
-        s.p0 = null; s.pk = [];
-        for (var i = 0; i < 20; i++) s.pk.push({ x: (r() - 0.5) * 2.2, y: 0.55 + r() * 0.35, off: r(), sp: 0.6 + r() * 0.8, c: cols[i % 3] });
-      },
-      show: show0,
+      pitch: 0.42, spanX: 3.7, spanY: 2.2, offY: 0.02,
+      init: function (s) { s.p0 = null; s.l0 = null; },
       build: function (s, api) {
-        var it = [], floor = -0.62, speed = api.hovering ? 0.0007 : 0.00025, tick = REDUCED ? 0 : api.t * speed;
-        var shift = tick % 1, base = Math.floor(tick), N = 6, step = 1.9 / (N - 1), i, j;
-        it.push({ k: 'pl', layer: 0, pts: [[-1.45, floor, -1.0], [1.45, floor, -1.0], [1.45, floor, 0.98], [-1.45, floor, 0.98]], closed: true, fill: 'rgba(232,238,246,0.75)', col: 'rgba(170,185,200,0.75)' });
-        for (j = -1; j <= 1.01; j += 0.5) it.push({ k: 'ln', layer: 0, zb: 5, a: [j * 1.4, floor, -1.0], b: [j * 1.4, floor, 0.98], col: 'rgba(170,185,200,0.35)' });
+        var it = [], floor = -0.62, t = api.t, tick = REDUCED ? 0.3 : t * 0.00026, shift = tick % 1, base = Math.floor(tick), N = 4, step = 0.44, i, j, r;
+        kStage(it, -1.86, 1.86, -0.98, 0.86, floor);
+        function X(x) { return -0.98 + x * 0.55; }
+        // the limit order book, newest snapshot in front and older ones fading behind it
         var mids = [];
-        for (var r = 0; r < N; r++) {
-          var zc = -0.95 + (r + shift) * step;
-          if (zc > 1.0) continue;
-          var fade = clamp(1.25 - Math.abs(zc) / 0.95, 0, 1), seed = r - base;
+        for (r = 0; r < N; r++) {
+          var zc = -0.72 + (r + shift) * step;
+          if (zc > 0.62) continue;
+          var age = clamp((zc + 0.72) / 1.34, 0, 1), fade = Math.min(1, 0.18 + 0.82 * Math.pow(age, 1.4)) * clamp((0.62 - zc) / 0.12, 0, 1), seed = r - base;
           var n1 = Math.sin(seed * 12.9898) * 43758.5453; n1 -= Math.floor(n1);
-          var mid = (n1 - 0.5) * 0.22, bid = [[mid - 0.04, floor, zc]], ask = [[mid + 0.04, floor, zc]];
-          mids.push([mid, floor, zc]);
+          var mid = (n1 - 0.5) * 0.2, bid = [[X(mid - 0.04), floor, zc]], ask = [[X(mid + 0.04), floor, zc]];
+          mids.push([X(mid), floor + 0.004, zc]);
           for (i = 0; i <= 12; i++) {
             var d = i / 12, nb = Math.sin(seed * 7.1 + i * 3.7) * 0.5 + 0.5, na = Math.sin(seed * 5.3 + i * 2.9 + 1) * 0.5 + 0.5;
-            bid.push([mid - 0.04 - d * 1.25, floor + 0.07 + 0.62 * Math.pow(d, 0.8) + 0.07 * nb, zc]);
-            ask.push([mid + 0.04 + d * 1.25, floor + 0.07 + 0.58 * Math.pow(d, 0.85) + 0.07 * na, zc]);
+            bid.push([X(mid - 0.04 - d * 1.25), floor + 0.06 + 0.5 * Math.pow(d, 0.8) + 0.06 * nb, zc]);
+            ask.push([X(mid + 0.04 + d * 1.25), floor + 0.06 + 0.47 * Math.pow(d, 0.85) + 0.06 * na, zc]);
           }
-          bid.push([mid - 1.29, floor, zc]); ask.push([mid + 1.29, floor, zc]);
-          it.push({ k: 'pl', pts: bid, closed: true, fill: 'rgba(34,176,125,' + (0.6 * fade) + ')', col: 'rgba(21,128,90,' + (0.95 * fade) + ')', w: 1.2 });
-          it.push({ k: 'pl', pts: ask, closed: true, fill: 'rgba(239,90,90,' + (0.6 * fade) + ')', col: 'rgba(185,40,40,' + (0.95 * fade) + ')', w: 1.2 });
+          bid.push([X(mid - 1.29), floor, zc]); ask.push([X(mid + 1.29), floor, zc]);
+          it.push({ k: 'pl', pts: bid, closed: true, fill: 'rgba(34,176,125,' + (0.5 * fade).toFixed(3) + ')', col: 'rgba(21,128,90,' + (0.9 * fade).toFixed(3) + ')', w: 1.1 });
+          it.push({ k: 'pl', pts: ask, closed: true, fill: 'rgba(239,90,90,' + (0.5 * fade).toFixed(3) + ')', col: 'rgba(185,40,40,' + (0.9 * fade).toFixed(3) + ')', w: 1.1 });
         }
         mids.sort(function (a, b) { return a[2] - b[2]; });
-        if (mids.length > 1) it.push({ k: 'pl', layer: 0, zb: 6, pts: mids, col: '#f5b700', w: 2.2 });
-        for (i = 0; i < s.pk.length; i++) {
-          var pk = s.pk[i], f = REDUCED ? pk.off : (api.t * 0.00035 * pk.sp * (api.hovering ? 2.2 : 1) + pk.off) % 1;
-          it.push({ k: 'pt', layer: 3, p: [pk.x, floor + pk.y, -1 + f * 2], r: 2.6, pal: P3(pk.c), a: Math.sin(f * Math.PI) });
+        if (mids.length > 1) kBeam(it, mids, '#f5b700', 0.9, 1.8, 2);
+        // the pipeline: a conveyor through three workers
+        var NX = [0.2, 0.75, 1.3], NZ = 0.05, NAMES = ['stream', 'features', 'forecast'], LED = ['#38bdf8', '#34d399', '#facc15'], cy = floor + 0.24;
+        kBeam(it, [[-0.25, cy, NZ], [NX[2] + 0.2, cy, NZ]], '#7fb6e6', 0.35, 1, 2);
+        NX.forEach(function (nx, ni) {
+          it.push({ k: 'pl', layer: 0, zb: 4, pts: ring([nx, floor + 0.003, NZ], 0.2, 18, 'xz'), closed: true, fill: 'rgba(20,30,50,0.16)' });
+          it.push({ k: 'box', min: [nx - 0.13, floor, NZ - 0.11], max: [nx + 0.13, floor + 0.46, NZ + 0.11], pal: P3('#34465f') });
+          for (j = 0; j < 3; j++) {
+            var on = REDUCED ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.012 + ni * 2 + j * 1.3));
+            it.push({ k: 'box', layer: 2, min: [nx - 0.1, floor + 0.08 + j * 0.12, NZ + 0.111], max: [nx + 0.1, floor + 0.13 + j * 0.12, NZ + 0.116], pal: P3('#22303f') });
+            it.push({ k: 'pt', layer: 3, p: [nx + 0.065, floor + 0.105 + j * 0.12, NZ + 0.12], r: 1.9, pal: P3(LED[ni]), a: on, flat: true });
+          }
+          it.push({ k: 'txt', layer: 6, p: [nx, floor + 0.004, NZ + 0.3], text: NAMES[ni], size: 8.5, weight: 600, col: '#4b5c72' });
+        });
+        for (i = 0; i < 8; i++) {
+          var f = REDUCED ? i / 8 : ((t * 0.0004 + i / 8) % 1), x = lerp(-0.25, NX[2], f), col = x < NX[0] ? LED[0] : x < NX[1] ? LED[1] : x < NX[2] ? LED[1] : LED[2];
+          if (x > NX[2] - 0.02) col = LED[2];
+          var inside = NX.some(function (nx) { return Math.abs(x - nx) < 0.12; });
+          if (inside) continue;
+          it.push({ k: 'box', layer: 4, min: [x - 0.028, cy - 0.028, NZ - 0.028], max: [x + 0.028, cy + 0.028, NZ + 0.028], pal: P3(col), a: Math.min(1, Math.sin(f * Math.PI) * 4) });
         }
+        // the forecast, fed from the last worker
+        var px0 = 0.12, px1 = 1.48, py0 = floor + 0.8, py1 = floor + 1.3, pz = -0.72;
+        var up0 = [NX[2], floor + 0.47, NZ], up1 = [NX[2], py0 - 0.01, pz], fl = REDUCED ? 0.5 : (t * 0.0011) % 1;
+        kBeam(it, [up0, up1], '#facc15', 0.45, 1, 2);
+        it.push({ k: 'pt', layer: 4, p: lerp3(up0, up1, fl), r: 2.4, pal: P3('#facc15'), a: Math.sin(fl * Math.PI) });
+        it.push({ k: 'poly', layer: 1, pts: [[px0, py0, pz], [px1, py0, pz], [px1, py1, pz], [px0, py1, pz]], fill: 'rgba(255,255,255,0.96)', stroke: '#c9d8e6', sw: 1 });
+        var hist = [], fut = [], upb = [], dnb = [], now = 0.64, ph = REDUCED ? 0 : t * 0.0009;
+        for (i = 0; i <= 30; i++) {
+          var u2 = i / 30, x2 = px0 + 0.07 + u2 * (px1 - px0 - 0.14), v = 0.5 + 0.22 * Math.sin(u2 * 7 + ph) * Math.cos(u2 * 3.1 - ph * 0.7) + 0.08 * Math.sin(u2 * 19 + ph * 2.3);
+          var y2 = py0 + 0.06 + v * (py1 - py0 - 0.12);
+          if (u2 <= now) hist.push([x2, y2, pz + 0.01]);
+          if (u2 >= now) { fut.push([x2, y2, pz + 0.012]); var bw = 0.025 + (u2 - now) * 0.2; upb.push([x2, y2 + bw, pz + 0.008]); dnb.unshift([x2, y2 - bw, pz + 0.008]); }
+        }
+        it.push({ k: 'pl', layer: 2, pts: upb.concat(dnb), closed: true, fill: 'rgba(245,158,11,0.18)' });
+        it.push({ k: 'pl', layer: 2, zb: 0.01, pts: hist, col: '#5a7ba6', w: 1.5 });
+        kBeam(it, fut, '#f59e0b', 1, 1.8, 3);
+        var nx2 = px0 + 0.07 + now * (px1 - px0 - 0.14);
+        it.push({ k: 'ln', layer: 3, a: [nx2, py0 + 0.03, pz + 0.014], b: [nx2, py1 - 0.03, pz + 0.014], col: 'rgba(68,84,106,0.5)', w: 1, dash: [3, 3] });
+        kChip(it, [X(0), floor + 0.98, -0.5], 'FI-2010 limit order book', '#24517f', 1, 8.5);
+        kChip(it, [(px0 + px1) / 2, py1 + 0.13, pz], 'short-term volatility forecast', '#b4690e', 1, 8.5);
         return it;
       }
     },
 
     volsurface: {
-      yaw: -0.65, pitch: 0.5, sway: 0.1, spanX: 3.4, spanY: 2.05, offY: 0.05, hoverYaw: 0.4, hoverPitch: 0.14,
-      init: function (s) { s.p0 = null; },
-      show: show0,
+      pitch: 0.48, spanX: 3.4, spanY: 2.1, offY: 0.04,
+      init: function (s) { s.p0 = null; s.l0 = null; },
       build: function (s, api) {
-        var it = [], nx = 17, nz = 10, i, j, base = -0.45;
+        var it = [], nx = 15, nz = 9, i, j, base = -0.45, t = REDUCED ? 0 : api.t * 0.0011, cyc = kLoop(s, api, 12000, 2000);
         var PL = ['#0b3d6b', '#1f6f9f', '#2a9d8f', '#76c893', '#e9c46a', '#f4a261'].map(hex);
-        var sp = api.hovering ? 2.2 : 1, t = REDUCED ? 0 : api.t * 0.0012 * sp;
-        function Hh(a, b) { var m = (a / (nx - 1) - 0.5) * 2.8, T = b / (nz - 1); return -0.3 + 0.24 * m * m * Math.exp(-T * 1.4) + 0.15 * T + 0.06 * Math.sin(m * 2.2 + t) * Math.cos(T * 3 + t * 0.7); }
+        var fA = kPh(cyc, 300, 900) * (1 - kPh(cyc, 3700, 4200)), fB = kPh(cyc, 4300, 4900) * (1 - kPh(cyc, 7700, 8200)), fC = kPh(cyc, 8300, 8900) * (1 - kPh(cyc, 11500, 12000)), amp = 1 - 0.7 * fA;
+        kStage(it, -1.5, 1.5, -0.84, 0.84, base - 0.02);
+        function Hh(a, b) { var m = (a / (nx - 1) - 0.5) * 2.6, T = b / (nz - 1); return -0.32 + 0.2 * m * m * Math.exp(-T * 1.4) + 0.13 * T + 0.05 * amp * Math.sin(m * 2.2 + t) * Math.cos(T * 3 - t * 0.7); }
         var G = [], lo = 1e9, hi = -1e9;
-        for (i = 0; i < nx; i++) {
-          G.push([]);
-          for (j = 0; j < nz; j++) { var y = Hh(i, j); lo = Math.min(lo, y); hi = Math.max(hi, y); G[i].push([(i / (nx - 1) - 0.5) * 2.6, y, (j / (nz - 1) - 0.5) * 1.2]); }
+        for (i = 0; i < nx; i++) { G.push([]); for (j = 0; j < nz; j++) { var y = Hh(i, j); lo = Math.min(lo, y); hi = Math.max(hi, y); G[i].push([(i / (nx - 1) - 0.5) * 2.5, y, (j / (nz - 1) - 0.5) * 1.2]); } }
+        for (i = 0; i < nx - 1; i++) for (j = 0; j < nz - 1; j++) {
+          var a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1];
+          var ux = b[0] - a[0], uy = b[1] - a[1], vy = d[1] - a[1], vz = d[2] - a[2], nrm = v3norm([uy * vz, -ux * vz, ux * vy]);
+          if (nrm[1] < 0) nrm = [-nrm[0], -nrm[1], -nrm[2]];
+          var lam = clamp(0.58 + 0.42 * (nrm[0] * LIGHT[0] + nrm[1] * LIGHT[1] + nrm[2] * LIGHT[2]), 0.45, 1), col = cmap(PL, ((a[1] + b[1] + c[1] + d[1]) / 4 - lo) / (hi - lo + 1e-6));
+          it.push({ k: 'poly', pts: [a, b, c, d], fill: rgba(mix(col, [12, 8, 40], (1 - lam) * 0.75), 0.97), stroke: 'rgba(255,255,255,' + (0.14 + 0.55 * fB).toFixed(3) + ')', sw: 0.4 + 0.5 * fB });
         }
-        for (i = 0; i < nx - 1; i++) {
-          for (j = 0; j < nz - 1; j++) {
-            var a = G[i][j], b = G[i + 1][j], c = G[i + 1][j + 1], d = G[i][j + 1];
-            var ux = b[0] - a[0], uy = b[1] - a[1], vy = d[1] - a[1], vz = d[2] - a[2];
-            var nrm = v3norm([uy * vz, -ux * vz, ux * vy]);
-            if (nrm[1] < 0) nrm = [-nrm[0], -nrm[1], -nrm[2]];
-            var lam = clamp(0.55 + 0.45 * (nrm[0] * LIGHT[0] + nrm[1] * LIGHT[1] + nrm[2] * LIGHT[2]), 0.4, 1);
-            var col = cmap(PL, ((a[1] + b[1] + c[1] + d[1]) / 4 - lo) / (hi - lo + 1e-6));
-            it.push({ k: 'poly', pts: [a, b, c, d], fill: rgba(mix(col, [12, 8, 40], (1 - lam) * 0.8), 0.97), stroke: 'rgba(255,255,255,0.16)', sw: 0.4 });
-          }
-        }
-        var scan = REDUCED ? 4 : Math.floor(((api.t * 0.00045 * sp) % 1) * nz), slice = [];
+        // today's smile scans across maturities; the forecasts float above it, one per horizon
+        var scan = REDUCED ? 3 : Math.floor(((api.t * 0.0004) % 1) * nz), slice = [];
         for (i = 0; i < nx; i++) slice.push([G[i][scan][0], G[i][scan][1] + 0.012, G[i][scan][2]]);
-        it.push({ k: 'pl', layer: 2, pts: slice, col: 'rgba(255,255,255,0.95)', w: 2.2 });
-        var HZ = [['1d', '#e9a23b', 0.07], ['1w', '#2a9d8f', 0.14], ['1m', '#3d93c9', 0.22]];
-        HZ.forEach(function (hz, hi) {
+        kBeam(it, slice, '#ffffff', 0.95, 1.8, 2);
+        var HZ = [['1 day', '#e9a23b', 0.3], ['1 week', '#2a9d8f', 0.5], ['1 month', '#4f8fd0', 0.7]], mid = slice[Math.floor(nx / 2)];
+        it.push({ k: 'ln', layer: 2, a: [mid[0], mid[1] + 0.02, mid[2]], b: [mid[0], mid[1] + 0.7, mid[2]], col: 'rgba(160,180,205,0.6)', w: 1, dash: [2, 3] });
+        HZ.forEach(function (hz, hi2) {
           var fut = [];
-          for (i = 0; i < nx; i++) { var gp = G[i][scan]; fut.push([gp[0], gp[1] + hz[2] + 0.04 * Math.sin(i * 0.7 + t * (1 + hi * 0.4)), gp[2]]); }
-          it.push({ k: 'pl', layer: 2, pts: fut, col: hz[1], w: 1.5, dash: [4, 3] });
-          var endp = fut[nx - 1];
-          it.push({ k: 'txt', layer: 6, p: [endp[0] + 0.14 + hi * 0.12, endp[1] + 0.02 + hi * 0.07, endp[2]], text: hz[0], size: 9, weight: 700, col: hz[1] });
+          for (i = 0; i < nx; i++) fut.push([slice[i][0], slice[i][1] + hz[2] + 0.03 * Math.sin(i * 0.7 + t * (1 + hi2 * 0.4)) * (1 - 0.6 * fA), slice[i][2]]);
+          kBeam(it, fut, hz[1], 1, 1.7, 3);
+          it.push({ k: 'pt', layer: 4, p: fut[Math.floor(nx / 2)], r: 2.6, pal: P3(hz[1]) });
+          kChip(it, [fut[nx - 1][0] + 0.32, fut[nx - 1][1], fut[nx - 1][2]], hz[0], hz[1], 1, 7.5);
         });
-        var mid = slice[Math.floor(nx / 2)];
-        it.push({ k: 'pt', layer: 3, p: [mid[0], mid[1] + 0.02, mid[2]], r: 3.6, pal: P3('#ffffff') });
-        it.push({ k: 'ln', layer: 0, a: [-1.35, base, 0.66], b: [1.35, base, 0.66], col: 'rgba(120,135,150,0.65)' });
-        it.push({ k: 'ln', layer: 0, a: [-1.35, base, 0.66], b: [-1.35, base, -0.66], col: 'rgba(120,135,150,0.65)' });
-        it.push({ k: 'txt', layer: 5, p: [0.2, base - 0.12, 0.82], text: 'strike', size: 9.5, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 5, p: [-1.62, base - 0.06, 0.62], text: 'maturity', size: 9.5, col: '#4b5c72' });
+        it.push({ k: 'pt', layer: 4, p: [mid[0], mid[1] + 0.02, mid[2]], r: 3.4, pal: P3('#ffffff') });
+        if (fC > 0.01) {
+          var tl = [];
+          for (i = 0; i <= 20; i++) tl.push([-1.36, base + 0.004, 0.66 - i / 20 * 1.32]);
+          kBeam(it, tl, '#8f6bc9', fC, 2, 3);
+          if (!REDUCED) it.push({ k: 'pt', layer: 4, p: tl[Math.floor((api.t * 0.01) % 21)], r: 3.2, pal: P3('#b79be6'), a: fC });
+        }
+        it.push({ k: 'txt', layer: 6, p: [0, base + 0.004, 0.74], text: 'strike', size: 8.5, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [-1.36, base + 0.004, 0.76], text: 'maturity', size: 8.5, weight: 600, col: '#4b5c72' });
+        kChip(it, [0, 0.98, -0.3], 'mean-reversion', '#21867a', fA, 8.5);
+        kChip(it, [0, 0.98, -0.3], 'surface geometry', '#24517f', fB, 8.5);
+        kChip(it, [0, 0.98, -0.3], 'temporal context', '#6f4fb0', fC, 8.5);
         return it;
       }
     },
@@ -2038,9 +2487,9 @@
         s.R = [[0, 3, 0, 0], [1, 2, 1, 1700], [2, 0, 0, 3300], [3, 1, 1, 900], [0, 2, 0, 2500]];
         s.p0 = null;
       },
-      show: show0,
       build: function (s, api) {
-        var it = [], g = -0.55, L = 0.5, sp = api.hovering ? 1.8 : 1, i;
+        var it = [], g = -0.55, L = 0.5, sp = 1, i, cyc = kLoop(s, api, 11000, 7000);
+        kStage(it, -1.68, 1.68, -0.76, 0.74, g);
         it.push({ k: 'pl', layer: 0, pts: [[-1.6, g, -0.68], [1.6, g, -0.68], [1.6, g, 0.66], [-1.6, g, 0.66]], closed: true, fill: '#e2f1e5', col: '#b9d3c0', w: 1 });
         it.push({ k: 'pl', layer: 0, zb: 2, pts: [[-1.55, g, 0.08], [-0.9, g, 0.05], [-0.95, g, 0.62], [-1.55, g, 0.62]], closed: true, fill: '#edf5d8' });
         it.push({ k: 'pl', layer: 0, zb: 2, pts: [[0.15, g, -0.64], [0.55, g, -0.64], [0.5, g, -0.1], [0.12, g, -0.05]], closed: true, fill: '#f4ecd8' });
@@ -2054,6 +2503,14 @@
           it.push({ k: 'ln', layer: 0, zb: 5, a: [R.s[0], g, R.s[1]], b: [R.e[0], g, R.e[1]], col: 'rgba(255,255,255,0.85)', w: 1, dash: [3, 3] });
           var tc = [ap.c[0] + pr[0] * 0.17, ap.c[1] + pr[1] * 0.17];
           it.push({ k: 'box', min: [tc[0] - 0.07, g, tc[1] - 0.04], max: [tc[0] + 0.07, g + 0.07, tc[1] + 0.04], pal: P3('#cfd9e6') });
+          var tw = [tc[0] - R.d[0] * 0.13, tc[1] - R.d[1] * 0.13];
+          it.push({ k: 'cyl', b: [tw[0], g, tw[1]], r: 0.02, h: 0.2, n: 8, pal: P3('#c3ccd8') });
+          it.push({ k: 'cyl', b: [tw[0], g + 0.2, tw[1]], r: 0.048, h: 0.045, n: 12, pal: P3('#8fc9ea') });
+          it.push({ k: 'pt', layer: 2, p: [tw[0], g + 0.265, tw[1]], r: 1.9, pal: P3('#ef4444'), a: REDUCED ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(api.t * 0.006 + i * 1.7)), flat: true });
+          for (var lk = 0; lk < 6; lk++) {
+            var lu = lk / 5, chase = REDUCED ? 0.6 : Math.max(0, 1 - (((api.t * 0.0025 + i * 0.3 - lu) % 1) + 1) % 1 * 3);
+            for (var sd = -1; sd <= 1; sd += 2) it.push({ k: 'pt', layer: 1, p: [lerp(R.s[0], R.e[0], lu) + pr[0] * w * 1.25 * sd, g + 0.004, lerp(R.s[1], R.e[1], lu) + pr[1] * w * 1.25 * sd], r: 1.3, pal: P3('#ffd166'), a: 0.35 + 0.65 * chase, flat: true });
+          }
           var park = [ap.c[0] + pr[0] * 0.17 + R.d[0] * 0.16, ap.c[1] + pr[1] * 0.17 + R.d[1] * 0.16];
           Array.prototype.push.apply(it, airplane([park[0], g + 0.03, park[1]], [-pr[0], 0, -pr[1]], 0.1, ['#14b8a6', '#ef4444', '#f59e0b', '#3b82f6'][i], 1));
         }
@@ -2077,16 +2534,26 @@
           var fadeA = u2 > 0.96 ? clamp((1 - u2) / 0.04, 0, 1) : 1;
           var alt = p0[1] - (g + 0.03);
           if (alt > 0.01) it.push({ k: 'pl', layer: 0, zb: 8, pts: ring([p0[0], g, p0[2]], 0.07 * (1 - clamp(alt / 0.9, 0, 0.6)), 12, 'xz'), closed: true, fill: 'rgba(40,60,80,' + (0.16 * fadeA) + ')' });
+          if (u2 > 0.13 && u2 < 0.9) {
+            var trail = [];
+            for (var tq = 0; tq <= 10; tq++) trail.push(pos(Math.max(0.13, u2 - 0.24 * (1 - tq / 10))));
+            kBeam(it, trail, mix(hex(col), WHITE, 0.35), 0.5 * fadeA, 1.6, 2);
+          }
+          if (dl && ph < hold && !REDUCED) { var pz2 = (api.t % 1200) / 1200; kPulse(it, [p0[0], g + 0.004, p0[2]], 0.07 + 0.12 * pz2, '#e5534b', 1 - pz2); }
           Array.prototype.push.apply(it, airplane(p0, dir, 0.13, col, fadeA));
           if (dl && ph < hold) it.push({ k: 'sprite', layer: 5, p: [p0[0], p0[1] + 0.2, p0[2]], size: 6.5, t: api.t, draw: drawClock });
         }
-        var drift = REDUCED ? 0 : (api.t * 0.00004) % 1;
-        [[-0.9, 0.36, -0.35], [0.3, 0.44, 0.1], [1.12, 0.32, -0.45]].forEach(function (cl, ci) {
-          var x = cl[0] + Math.sin(drift * 6.2832 + ci) * 0.12;
-          [[0, 0, 5], [0.07, 0.025, 6.5], [0.14, 0, 5], [0.07, -0.015, 4.5]].forEach(function (b) {
-            it.push({ k: 'pt', layer: 4, p: [x + b[0], cl[1] + b[1], cl[2]], r: b[2], pal: P3('#ffffff'), a: 0.92 });
-          });
-        });
+        // a radar sweeping around the busiest airport
+        var hub = s.AP[1].c, rs = REDUCED ? 0.6 : (api.t * 0.0016) % 6.2832;
+        it.push({ k: 'pl', layer: 0, zb: 6, pts: ring([hub[0], g + 0.002, hub[1]], 0.34, 40, 'xz'), closed: true, col: 'rgba(34,160,107,0.35)', w: 1 });
+        it.push({ k: 'pl', layer: 0, zb: 6, pts: ring([hub[0], g + 0.002, hub[1]], 0.22, 32, 'xz'), closed: true, col: 'rgba(34,160,107,0.22)', w: 1 });
+        for (var wv = 0; wv < 4; wv++) {
+          var wa = rs - wv * 0.14, wb = rs - (wv + 1) * 0.14, wedge = [[hub[0], g + 0.003, hub[1]]];
+          for (var q = 0; q <= 3; q++) { var aw = wa + (wb - wa) * q / 3; wedge.push([hub[0] + Math.cos(aw) * 0.34, g + 0.003, hub[1] + Math.sin(aw) * 0.34]); }
+          it.push({ k: 'pl', layer: 0, zb: 7, pts: wedge, closed: true, fill: 'rgba(34,160,107,' + (0.2 * (1 - wv / 4)).toFixed(3) + ')' });
+        }
+        kChip(it, [-1.22, 0.36, 0.2], '29M US flights', '#21867a', 1, 8.5);
+        kChip(it, [1.2, 0.36, -0.2], '8 models compared', '#24517f', 1, 8.5);
         return it;
       }
     },
@@ -2099,12 +2566,13 @@
         s.q = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]]; s.n = [[1, 1, 1], [1, 1, 1], [1, 1, 1]];
         s.won = [0, 0, 0]; s.got = [0, 0, 0]; s.orders = []; s.pops = []; s.last = 0; s.hopT = [-1e9, -1e9, -1e9]; s.curve = []; s.total = 0; s.bell = -1e9;
       },
-      show: function (s) { s.last = 0; },
       build: function (s, api) {
         var it = [], floor = -0.6, t = api.t, i, j;
         var STAFF = [-0.2, 0.45, 1.1], APRON = ['#e8590c', '#2f9e44', '#f59f00'];
-        for (i = 0; i < 8; i++) for (j = 0; j < 5; j++) {
-          var x0 = -1.6 + i * 0.4, z0 = -0.9 + j * 0.3;
+        var busy = REDUCED ? 0.5 : 0.5 + 0.47 * Math.sin(t * 0.00055), lvl = busy < 0.34 ? 0 : busy < 0.67 ? 1 : 2;
+        kStage(it, -1.68, 1.68, -1.32, 0.62, floor);
+        for (i = 0; i < 8; i++) for (j = 0; j < 6; j++) {
+          var x0 = -1.6 + i * 0.4, z0 = -1.2 + j * 0.3;
           it.push({ k: 'pl', layer: 0, pts: [[x0, floor, z0], [x0 + 0.4, floor, z0], [x0 + 0.4, floor, z0 + 0.3], [x0, floor, z0 + 0.3]], closed: true, fill: (i + j) % 2 ? '#efe2cf' : '#f8f1e6' });
         }
         it.push({ k: 'box', min: [-1.55, floor, -0.35], max: [-1.0, floor + 0.32, 0.35], pal: P3('#c8935f') });
@@ -2117,18 +2585,25 @@
           it.push({ k: 'poly', pts: [[tx, floor + 0.62, -0.36], [tx + 0.1, floor + 0.62, -0.36], [tx + 0.1, floor + 0.48, -0.36], [tx, floor + 0.48, -0.36]], fill: '#ffffff', stroke: 'rgba(0,0,0,0.15)', sw: 0.6 });
           it.push({ k: 'ln', a: [tx + 0.015, floor + 0.585, -0.358], b: [tx + 0.085, floor + 0.585, -0.358], col: APRON[i % 3], w: 2 });
         }
-        [[0.13, -0.86], [0.78, -0.86]].forEach(function (tb, ti) {
+        // two tables of diners sitting behind the team, girls and boys with different hair
+        var TB = [[0.125, -0.95], [0.775, -0.95]];
+        TB.forEach(function (tb) {
           it.push({ k: 'cyl', b: [tb[0], floor, tb[1]], r: 0.02, h: 0.2, n: 6, pal: P3('#8d6e4f') });
           it.push({ k: 'cyl', b: [tb[0], floor + 0.2, tb[1]], r: 0.2, h: 0.03, n: 18, pal: P3('#fdfaf3') });
-          [-1, 1].forEach(function (sd, si) {
-            var px = tb[0] + sd * 0.25;
-            it.push({ k: 'cyl', b: [px, floor, tb[1]], r: 0.05, h: 0.16, n: 10, pal: P3(['#5b8fd6', '#2a9d8f', '#e9a23b', '#52b788'][ti * 2 + si]) });
-            it.push({ k: 'pt', p: [px, floor + 0.23, tb[1]], r: 5, pal: P3('#f6d2b8'), style: 'face' });
-          });
+          it.push({ k: 'cyl', b: [tb[0] - 0.07, floor + 0.23, tb[1] + 0.03], r: 0.065, h: 0.008, n: 14, pal: P3('#ffffff') });
+          it.push({ k: 'cyl', b: [tb[0] + 0.07, floor + 0.23, tb[1] - 0.02], r: 0.024, h: 0.045, n: 10, pal: P3('#e07a5f') });
         });
-        if ((api.hovering || api.age < 3200) && !REDUCED && t - s.last > (api.hovering ? 650 : 900)) {
+        [{ t: 0, dx: -0.1, skin: '#f1cfae', hair: '#2a2320', look: 'long', fringe: 1, shirt: '#5b8fd6' },
+         { t: 0, dx: 0.1, skin: '#8d5a3b', hair: '#17181d', look: 'short', fringe: 2, shirt: '#2a9d8f' },
+         { t: 1, dx: -0.1, skin: '#d9a57c', hair: '#3b2a20', look: 'curly', shirt: '#e9a23b' },
+         { t: 1, dx: 0.1, skin: '#eac1a0', hair: '#6b4a2b', look: 'bun', fringe: 3, shirt: '#52b788' }].forEach(function (d, di) {
+          var tx = TB[d.t][0] + d.dx, dz = TB[d.t][1] - 0.22, bob = REDUCED ? 0 : Math.max(0, Math.sin(t * 0.004 + di * 1.7)) * 0.014;
+          it.push({ k: 'cyl', b: [tx, floor, dz], r: 0.055, h: 0.27, n: 10, pal: P3(d.shirt) });
+          kHead(it, [tx, floor + 0.34 + bob, dz], 5.6, d);
+        });
+        if (!REDUCED && t - s.last > 900) {
           s.last = t; s.bell = t;
-          var cx = Math.floor(s.r() * 3), qs = s.q[cx], best = qs.indexOf(Math.max.apply(null, qs));
+          var cx = lvl, qs = s.q[cx], best = qs.indexOf(Math.max.apply(null, qs));
           var a = s.r() < 0.15 ? Math.floor(s.r() * 3) : best, rew = s.r() < s.p[cx][a] ? 1 : 0;
           s.n[cx][a]++; s.q[cx][a] += (rew - s.q[cx][a]) / s.n[cx][a];
           s.orders.push({ ctx: cx, to: a, t: t, rew: rew, done: false });
@@ -2141,6 +2616,11 @@
           p[1] += 0.35 * 4 * e * (1 - e);
           if (f >= 1 && !o.done) { o.done = true; s.got[o.to]++; s.hopT[o.to] = t; if (o.rew) { s.won[o.to]++; s.pops.push({ x: STAFF[o.to], t: t }); } }
           var al = f < 1 ? 1 : clamp(1 - (t - o.t - 700) / 300, 0, 1);
+          if (f < 1) {
+            var trail = [];
+            for (var tk = 0; tk <= 12; tk++) { var ee = ease(f * tk / 12), tp = lerp3([-1.27, floor + 0.38, 0], [STAFF[o.to] - 0.16, floor + 0.34, 0.12], ee); tp[1] += 0.35 * 4 * ee * (1 - ee); trail.push(tp); }
+            kBeam(it, trail, APRON[o.to], 0.75, 1.4, 3);
+          }
           it.push({ k: 'cyl', b: p, r: 0.075, h: 0.015, n: 14, pal: P3('#ffffff'), a: al });
           it.push({ k: 'pt', p: [p[0], p[1] + 0.045, p[2]], r: 4.2, pal: P3(APRON[o.ctx]), a: al });
         });
@@ -2156,82 +2636,122 @@
         }
         s.pops = s.pops.filter(function (q) { return t - q.t < 900; });
         s.pops.forEach(function (q) { var f = (t - q.t) / 900; it.push({ k: 'txt', layer: 6, p: [q.x + 0.14, floor + 0.8 + f * 0.22, 0], text: '\u2605', size: 16, weight: 700, col: '#f5b301', alpha: 1 - f }); });
-        var px0 = 1.32, py0 = floor + 0.55;
-        it.push({ k: 'poly', layer: 1, pts: [[px0, py0, -0.3], [px0 + 0.42, py0, -0.3], [px0 + 0.42, py0 + 0.3, -0.3], [px0, py0 + 0.3, -0.3]], fill: 'rgba(255,255,255,0.95)', stroke: 'rgba(170,185,205,0.9)', sw: 1 });
-        if (s.curve.length > 1) {
-          var cv = s.curve.map(function (v, ci) { return [px0 + 0.03 + ci / 23 * 0.36, py0 + 0.04 + v * 0.22, -0.29]; });
-          it.push({ k: 'pl', layer: 2, pts: cv, col: '#2a9d8f', w: 1.6 });
-        }
-        it.push({ k: 'txt', layer: 6, p: [px0 + 0.21, py0 + 0.38, -0.3], text: 'reward', size: 8.5, col: '#4b5c72' });
+        // what the bandit currently expects from each person in this context
+        var bestI = s.q[lvl].indexOf(Math.max.apply(null, s.q[lvl]));
+        for (i = 0; i < 3; i++) it.push({ k: 'sprite', layer: 7, p: [STAFF[i], floor + 1.0, 0], size: 1, w: 34, h: 7, v: s.q[lvl][i], c: APRON[i], best: i === bestI, draw: kDrawMeter });
+        var LV = [['floor quiet', '#21867a'], ['floor steady', '#24517f'], ['floor in a rush', '#b5452c']];
+        kChip(it, [-1.27, floor + 0.84, -0.36], LV[lvl][0], LV[lvl][1], 1, 8.5);
+        kChip(it, [0.45, floor + 1.3, 0], 'learns who takes the next task', '#24517f', 1, 8.5);
         return it;
       }
     },
 
     clusters: {
-      pitch: 0.56, spanX: 3.1, spanY: 2.0, offY: 0.0, hoverYaw: 0.4, hoverPitch: 0.12,
+      pitch: 0.6, spanX: 3.45, spanY: 2.1, offY: 0.03,
       init: function (s) {
-        var r = rng(13), HAIR = ['#3b2f2a', '#6b4a2b', '#d9a441', '#1f1a17', '#8c5a3c'];
+        var r = rng(13), HAIR = ['#17181d', '#2a2320', '#3b2a20', '#6b4a2b', '#a8743b', '#d9a441'];
+        var SKIN = ['#f6d7c3', '#eac1a0', '#d9a57c', '#b97d56', '#8d5a3b', '#5e3a26'], SCARF = ['#7a4fb0', '#2a9d8f', '#c2611f'];
+        // mentors: men and women, each with their own hair
+        var ML = [{ look: 'short', fringe: 2 }, { look: 'long', fringe: 3 }, { look: 'scarf' }, { look: 'curly' }, { look: 'bun', fringe: 1 }, { look: 'short', fringe: 0 }];
+        var SL = ['short', 'long', 'bun', 'curly', 'long', 'short'];
         s.C = ['#4f86d1', '#e9a23b', '#2a9d8f', '#e76f51', '#52b788', '#4fb3d9'];
         s.m = []; s.e = [];
         for (var g = 0; g < 6; g++) {
-          var a = g * Math.PI / 3 + Math.PI / 6;
-          var ra = 0.5 + r() * 0.7, ta = r() * 6.2832;
-          s.m.push({ g: g, hair: HAIR[Math.floor(r() * 5)], home: [Math.cos(a) * 1.02, 0, Math.sin(a) * 1.02], from: [Math.cos(ta) * ra, 0, Math.sin(ta) * ra] });
-          ra = 0.4 + r() * 0.8; ta = r() * 6.2832;
-          s.e.push({ g: g, hair: HAIR[Math.floor(r() * 5)], home: [Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6], from: [Math.cos(ta) * ra, 0, Math.sin(ta) * ra] });
+          var a = g * Math.PI / 3, ra = 0.35 + r() * 0.8, ta = r() * 6.2832;
+          s.m.push({ g: g, a: a, look: ML[g].look, fringe: ML[g].fringe, hair: HAIR[(g * 2 + 1) % 6], skin: SKIN[(g * 5 + 2) % 6], scarf: SCARF[g % 3],
+            ph: r() * 6.28, home: [Math.cos(a) * 1.03, 0, Math.sin(a) * 1.03], from: [Math.cos(ta) * ra, 0, Math.sin(ta) * ra] });
+          for (var q = 0; q < 3; q++) {
+            var aq = a + (q - 1) * 0.3, rr = q === 1 ? 0.47 : 0.61, n = g * 3 + q, look = n === 7 || n === 14 ? 'scarf' : SL[(n * 5) % 6];
+            ra = 0.2 + r() * 0.95; ta = r() * 6.2832;
+            s.e.push({ g: g, a: a, look: look, fringe: n % 4, hair: HAIR[(n * 7 + 2) % 6], skin: SKIN[(g * 3 + q * 2 + Math.floor(r() * 2)) % 6], scarf: SCARF[n % 3],
+              ph: r() * 6.28, home: [Math.cos(aq) * rr, 0, Math.sin(aq) * rr], from: [Math.cos(ta) * ra, 0, Math.sin(ta) * ra] });
+          }
         }
         s.p0 = null;
       },
-      show: show0,
+      tap: function (s, e) { s.p0 = e.t; },
       build: function (s, api) {
-        var el = startPlay(s, api), it = [], floor = -0.5, i, t = api.t;
-        if (el > 5200 && api.hovering) { s.p0 = api.t; el = 0; }
-        var seg = REDUCED ? 1 : ease(el / 1200);
-        for (var g = 0; g < 6; g++) {
-          var a = g * Math.PI / 3 + Math.PI / 6, col = hex(s.C[g]);
-          [[0.82, 1.24, 0.62], [0.3, 0.82, 0.42]].forEach(function (zone, zi) {
+        var LOOP = 12500, el = REDUCED ? 8200 : startPlay(s, api) % LOOP, t = api.t, it = [], floor = -0.5, i, g;
+        var GREY = hex('#a9b4c2'), TAU = 6.2832, S0 = 900, SW = 1700, th0 = -Math.PI / 2;
+        var out = !REDUCED && el > 10600 ? ease((el - 10600) / 1100) : 0;
+        function actT(a) { return S0 + (((a - th0) % TAU + TAU) % TAU) / TAU * SW; }
+        function arcPts(B, A, u) { return [lerp(B[0], A[0], u), floor + 0.18 + 0.24 * Math.sin(Math.PI * u), lerp(B[2], A[2], u)]; }
+        // the stage
+        it.push({ k: 'cyl', layer: 0, zb: -9, b: [0, floor - 0.08, 0], r: 1.36, h: 0.08, n: 56, pal: palFrom(hex('#e6edf6')) });
+        it.push({ k: 'pl', layer: 0, zb: -8, pts: ring([0, floor + 0.001, 0], 1.3, 64, 'xz'), closed: true, col: 'rgba(43,58,79,0.10)', w: 1 });
+        for (g = 0; g < 6; g++) {
+          var a = g * Math.PI / 3, col = hex(s.C[g]), kg = REDUCED ? 1 : ease((el - actT(a)) / 450) * (1 - out);
+          [[0.82, 1.24, 0.55], [0.3, 0.8, 0.38]].forEach(function (zone, zi) {
             var pad = [];
-            for (i = 0; i <= 10; i++) { var aa = a - 0.48 + i * 0.096; pad.push([Math.cos(aa) * zone[1], floor, Math.sin(aa) * zone[1]]); }
-            for (i = 10; i >= 0; i--) { var ab = a - 0.48 + i * 0.096; pad.push([Math.cos(ab) * zone[0], floor, Math.sin(ab) * zone[0]]); }
-            it.push({ k: 'pl', layer: 0, zb: 2 + zi, pts: pad, closed: true, fill: rgba(mix(col, WHITE, zone[2]), 0.7 * seg), col: rgba(WHITE, 0.9 * seg), w: 1.5 });
+            for (i = 0; i <= 12; i++) { var aa = a - 0.5 + i / 12; pad.push([Math.cos(aa) * zone[1], floor + 0.004, Math.sin(aa) * zone[1]]); }
+            for (i = 12; i >= 0; i--) { var ab = a - 0.5 + i / 12; pad.push([Math.cos(ab) * zone[0], floor + 0.004, Math.sin(ab) * zone[0]]); }
+            var c2 = mix(mix(GREY, WHITE, 0.55), mix(col, WHITE, zone[2]), kg);
+            it.push({ k: 'pl', layer: 0, zb: 2 + zi, pts: pad, closed: true, fill: rgba(c2, 0.55 + 0.35 * kg), col: 'rgba(255,255,255,0.95)', w: 1.4 });
           });
-          if (seg > 0.5) it.push({ k: 'txt', layer: 6, p: [Math.cos(a) * (Math.sin(a) < -0.5 ? 1.58 : 1.4), floor + 0.02, Math.sin(a) * (Math.sin(a) < -0.5 ? 1.58 : 1.4)], text: 'ABCDEF'.charAt(g), size: 9.5, weight: 700, col: s.C[g], alpha: (seg - 0.5) * 2 });
+          if (kg > 0.05) it.push({ k: 'txt', layer: 6, p: [Math.cos(a) * 1.48, floor + 0.02, Math.sin(a) * 1.48], text: 'ABCDEF'.charAt(g), size: 10, weight: 700, col: s.C[g], alpha: kg });
+        }
+        if (!REDUCED && el > S0 - 120 && el < S0 + SW + 320) {
+          var sk = clamp((el - S0) / SW, 0, 1), th = th0 + sk * TAU, fade = el > S0 + SW ? 1 - (el - S0 - SW) / 320 : Math.min(1, (el - S0 + 120) / 220);
+          for (var w = 0; w < 5; w++) {
+            var wa = th - w * 0.12, wb = th - (w + 1) * 0.12, wedge = [[0, floor + 0.006, 0]];
+            for (i = 0; i <= 4; i++) { var aw = wa + (wb - wa) * i / 4; wedge.push([Math.cos(aw) * 1.3, floor + 0.006, Math.sin(aw) * 1.3]); }
+            it.push({ k: 'pl', layer: 0, zb: 6, pts: wedge, closed: true, fill: 'rgba(79,134,209,' + (0.2 * (1 - w / 5) * fade).toFixed(3) + ')' });
+          }
+          it.push({ k: 'ln', layer: 2, a: [0, floor + 0.008, 0], b: [Math.cos(th) * 1.3, floor + 0.008, Math.sin(th) * 1.3], col: 'rgba(79,134,209,' + (0.8 * fade).toFixed(3) + ')', w: 1.6 });
         }
         var pul = REDUCED ? 0.5 : 0.5 + 0.5 * Math.sin(t * 0.004);
-        it.push({ k: 'pl', layer: 0, zb: 5, pts: ring([0, floor, 0], 0.26 + 0.02 * pul, 28, 'xz'), closed: true, fill: 'rgba(255,255,255,0.95)', col: 'rgba(79,134,209,0.55)', w: 1.4 });
-        it.push({ k: 'txt', layer: 6, p: [0, floor + 0.01, 0], text: 'k = 6', size: 10, weight: 700, col: '#2b3a4f' });
-        function person(pp, c, light, hv, hair) {
-          var body = light ? palFrom(mix(c, WHITE, 0.45)) : palFrom(c);
-          it.push({ k: 'pl', layer: 0, zb: 6, pts: ring([pp[0], floor, pp[2]], 0.05, 10, 'xz'), closed: true, fill: 'rgba(40,50,70,0.12)' });
-          it.push({ k: 'cyl', b: [pp[0], floor + hv, pp[2]], r: 0.04, h: 0.11, n: 10, pal: body });
-          it.push({ k: 'pt', zb: -0.06, p: [pp[0], floor + 0.185 + hv, pp[2] - 0.015], r: 4.4, pal: P3(hair) });
-          it.push({ k: 'pt', p: [pp[0], floor + 0.165 + hv, pp[2]], r: 4.2, pal: P3('#f6d2b8'), style: 'face' });
+        it.push({ k: 'cyl', layer: 0, zb: 7, b: [0, floor, 0], r: 0.25, h: 0.05, n: 32, pal: palFrom(hex('#ffffff')) });
+        it.push({ k: 'pl', layer: 0, zb: 8, pts: ring([0, floor + 0.052, 0], 0.25 + 0.02 * pul, 32, 'xz'), closed: true, col: 'rgba(79,134,209,0.55)', w: 1.3 });
+        // mentors stand on the outer ring, students find their segment and are matched to its mentor
+        function person(pp, c, light, hv, P, id, label, student) {
+          var body = light ? palFrom(mix(c, WHITE, 0.45)) : palFrom(c), hr = student ? 3.7 : 4.3, hy = floor + (student ? 0.15 : 0.17) + hv;
+          it.push({ k: 'pl', layer: 0, zb: 9, pts: ring([pp[0], floor + 0.006, pp[2]], student ? 0.045 : 0.055, 12, 'xz'), closed: true, fill: 'rgba(20,30,50,0.16)' });
+          it.push({ k: 'cyl', b: [pp[0], floor + hv, pp[2]], r: student ? 0.035 : 0.042, h: student ? 0.1 : 0.115, n: 12, pal: body });
+          kHead(it, [pp[0], hy, pp[2]], hr, P, { id: id, label: label });
+          if (student) it.push({ k: 'sprite', zb: 0.02, p: [pp[0], hy, pp[2]], size: hr, c: rgba(c, 1), draw: kDrawCap });
         }
-        for (i = 0; i < s.m.length; i++) {
-          var A = lerp3(s.m[i].from, s.m[i].home, seg), B = lerp3(s.e[i].from, s.e[i].home, seg), c = hex(s.C[s.m[i].g]);
-          var f = REDUCED ? 1 : clamp((el - 1300 - i * 260) / 600, 0, 1), since = el - 1900 - i * 260;
-          var hv = f >= 1 && since >= 0 && since < 420 ? 0.05 * Math.sin(since / 420 * Math.PI) : 0;
-          if (f > 0) {
+        var matched = 0, perMentor = [0, 0, 0, 0, 0, 0], A6 = [];
+        for (g = 0; g < 6; g++) {
+          var M = s.m[g], kM = REDUCED ? 1 : ease((el - actT(M.a) - 120) / 750) * (1 - out), jM = REDUCED ? 0 : (1 - kM) * 0.035;
+          A6.push(lerp3([M.from[0] + Math.sin(t * 0.0021 + M.ph) * jM, 0, M.from[2] + Math.cos(t * 0.0017 + M.ph) * jM], M.home, kM));
+        }
+        for (i = 0; i < s.e.length; i++) {
+          var E = s.e[i], cg = hex(s.C[E.g]), kk = REDUCED ? 1 : ease((el - actT(E.a) - 160 - (i % 3) * 60) / 750) * (1 - out), jit = REDUCED ? 0 : (1 - kk) * 0.035;
+          var B = lerp3([E.from[0] + Math.sin(t * 0.0019 + E.ph) * jit, 0, E.from[2] + Math.cos(t * 0.0023 + E.ph) * jit], E.home, kk), A = A6[E.g];
+          var m0 = 3000 + i * 115, f = REDUCED ? 1 : clamp((el - m0) / 520, 0, 1), since = el - m0 - 520, fadeA = 1 - out;
+          if (f > 0 && fadeA > 0.01) {
             var pts = [];
-            for (var k = 0; k <= 14; k++) { var u = k / 14 * f; pts.push([lerp(A[0], B[0], u), floor + 0.2 + 0.18 * Math.sin(Math.PI * u), lerp(A[2], B[2], u)]); }
-            it.push({ k: 'pl', layer: 3, pts: pts, col: rgba(c, 0.75), w: 1.4 });
-            if (f < 1) it.push({ k: 'pt', layer: 4, p: pts[pts.length - 1], r: 3, pal: palFrom(mix(c, WHITE, 0.5)) });
-            else if (since >= 0 && since < 700) it.push({ k: 'txt', layer: 6, p: pts[7], text: '\u2726', size: 11, col: '#f5b301', alpha: 1 - since / 700 });
+            for (var k2 = 0; k2 <= 14; k2++) pts.push(arcPts(B, A, k2 / 14 * f));
+            kBeam(it, pts, cg, 0.85 * fadeA, 1.3, 3);
+            if (f < 1) it.push({ k: 'pt', layer: 4, p: pts[pts.length - 1], r: 2.8, pal: palFrom(mix(cg, WHITE, 0.6)) });
+            else {
+              matched++; perMentor[E.g]++;
+              if (!REDUCED && since < 1000) {
+                var hk = since / 1000;
+                it.push({ k: 'sprite', layer: 7, p: [B[0], floor + 0.27 + 0.2 * hk, B[2]], size: 4.6 * (0.7 + 0.3 * backOut(Math.min(1, hk * 3))), c: '#e4577e', al: 1 - hk, draw: kDrawHeart });
+              }
+              if (!REDUCED) {
+                var pu = ((el - m0 + i * 170) % 2300) / 2300;
+                if (pu < 0.8) it.push({ k: 'pt', layer: 4, p: arcPts(B, A, pu / 0.8), r: 1.8, pal: palFrom(mix(cg, WHITE, 0.75)), a: 0.9 * fadeA });
+              }
+            }
           }
-          person(A, c, false, hv, s.m[i].hair);
-          person(B, c, true, hv, s.e[i].hair);
+          var L = 'ABCDEF'.charAt(E.g);
+          person(B, mix(GREY, cg, kk), true, 0, E, 'e' + i, 'Student, segment ' + L, true);
         }
-        it.push({ k: 'txt', layer: 6, p: [0, floor - 0.12, 1.42], text: 'mentors outside, mentees inside', size: 9, col: '#4b5c72' });
-        var tick = REDUCED ? 0 : (t * 0.0012) % 6.2832;
-        it.push({ k: 'sprite', layer: 6, p: [1.42, 0.0, -0.95], size: 9, t: tick, draw: function (ctx, x, y, kk, o) {
-          var R = o.size * kk; ctx.save(); ctx.translate(x, y);
-          ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2b3a4f'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#2b3a4f'; ctx.fillRect(-R * 0.2, -R * 1.35, R * 0.4, R * 0.25);
-          ctx.strokeStyle = '#e76f51'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(o.t) * R * 0.75, -Math.cos(o.t) * R * 0.75); ctx.stroke();
-          ctx.fillStyle = '#4b5c72'; ctx.font = '600 ' + Math.round(R * 0.75) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-          ctx.fillText('12h', 0, R * 1.2); ctx.restore();
-        } });
+        for (g = 0; g < 6; g++) {
+          var Mg = s.m[g], cM = mix(GREY, hex(s.C[g]), REDUCED ? 1 : ease((el - actT(Mg.a) - 120) / 750) * (1 - out));
+          person(A6[g], cM, false, 0, Mg, 'm' + g, 'Mentor, segment ' + 'ABCDEF'.charAt(g), false);
+          if (perMentor[g] === 3) kBadge(it, [A6[g][0], floor + 0.34, A6[g][2]], s.C[g], 'tick', 1 - out, 5);
+        }
+        it.push({ k: 'txt', layer: 6, p: [0, floor + 0.06, 0.03], text: 'k = 6', size: 10, weight: 700, col: '#22324a' });
+        // captions: who is where, how many are matched, and what the matching rests on
+        var c1 = el < 3000 ? 1 : 0, c3 = kPh(el, 5600, 6000) * (1 - out);
+        kChip(it, [0, floor - 0.13, 1.52], 'mentors outside, students inside', '#24517f', REDUCED ? 0 : c1, 8.5);
+        kChip(it, [0, floor - 0.13, 1.52], 'each student matched to a mentor', '#24517f', REDUCED ? 0 : (el >= 3000 ? 1 - c3 : 0) * (1 - out), 8.5);
+        kChip(it, [0, floor - 0.13, 1.52], 'matched on shared interests and goals', '#21867a', REDUCED ? 1 : c3, 8.5);
+        kChip(it, [-0.75, 0.32, -1.05], 'JPMorgan Chase \u00d7 Article1', '#ffffff', 1, 9, '#1f2d3d', '#9fb3c8');
+        kRing(it, [1.52, 0.08, -0.92], REDUCED ? 1 : el / LOOP, '12h', '#e76f51', 10);
         return it;
       }
     },
@@ -2244,9 +2764,9 @@
         for (var i = 0; i < 16; i++) { var o = v, cl = v + (r() - 0.42) * 0.2; s.c.push([o, cl, Math.max(o, cl) + r() * 0.06, Math.min(o, cl) - r() * 0.06]); v = cl; }
         s.p0 = null;
       },
-      show: show0,
       build: function (s, api) {
         var it = [], el = startPlay(s, api), base = -0.32, sc = 0.85, n = s.c.length, dx = 0.12, x0 = -1.45, i, k;
+        kStage(it, -1.62, 1.86, -0.36, 0.36, base - 0.58);
         function X(j) { return x0 + j * dx; }
         for (i = 0; i < n; i++) {
           var c = s.c[i], x = X(i), col = c[1] >= c[0] ? '#16a34a' : '#dc2626', g = REDUCED ? 1 : clamp((el - i * 35) / 400, 0, 1);
@@ -2269,37 +2789,40 @@
           it.push({ k: 'pl', layer: 0, zb: 2, pts: dn.slice().reverse(), col: 'rgba(15,139,141,0.5)', w: 1, dash: [3, 3] });
           it.push({ k: 'pl', layer: 2, pts: sma, col: '#0f8b8d', w: 1.6 });
         }
-        var last = base + s.c[n - 1][1] * sc, xs = X(n - 1) + 0.04, reach = REDUCED ? 1 : clamp((el - 1200) / 900, 0, 1), ar = [], ls = [];
+        var last = base + s.c[n - 1][1] * sc, xs = X(n - 1) + 0.04, cyc = kLoop(s, api, 9000, 6000), reach = REDUCED ? 1 : ease(kPh(cyc, 900, 2600)) * (1 - kPh(cyc, 8300, 8900)), ar = [], ls = [];
         for (k = 0; k <= 12; k++) {
           var u = k / 12 * reach, x2 = xs + u * 0.75;
           ar.push([x2, last + 0.06 * Math.sin(u * 3) * (1 - u) - 0.06 * u, 0]);
           ls.push([x2, last + 0.2 * u + 0.05 * Math.sin(u * 9) * u, 0]);
         }
         if (reach > 0.02) {
-          it.push({ k: 'pl', layer: 2, pts: ar, col: '#3b82f6', w: 1.8, dash: [5, 3] });
-          it.push({ k: 'pl', layer: 2, pts: ls, col: '#f97316', w: 1.8 });
+          kBeam(it, ar, '#3b82f6', 1, 1.8, 2);
+          kBeam(it, ls, '#f97316', 1, 1.8, 2);
+          it.push({ k: 'pt', layer: 4, p: ar[ar.length - 1], r: 3, pal: P3('#3b82f6') });
+          it.push({ k: 'pt', layer: 4, p: ls[ls.length - 1], r: 3, pal: P3('#f97316') });
           if (reach > 0.9) {
             it.push({ k: 'txt', layer: 5, p: [ar[12][0] + 0.2, ar[12][1] - 0.03, 0], text: 'ARIMA', size: 9.5, weight: 600, col: '#3b82f6', alpha: (reach - 0.9) * 10 });
             it.push({ k: 'txt', layer: 5, p: [ls[12][0] + 0.17, ls[12][1] + 0.04, 0], text: 'LSTM', size: 9.5, weight: 600, col: '#f97316', alpha: (reach - 0.9) * 10 });
           }
         }
         var sx = X(11) + 0.1;
-        it.push({ k: 'ln', layer: 3, a: [sx, base - 0.42, 0.02], b: [sx, base + 0.62, 0.02], col: 'rgba(75,92,114,0.55)', w: 1.2, dash: [3, 3] });
-        it.push({ k: 'txt', layer: 6, p: [sx - 0.17, base + 0.66, 0.02], text: 'train', size: 8, weight: 600, col: '#4b5c72' });
-        it.push({ k: 'txt', layer: 6, p: [sx + 0.15, base + 0.66, 0.02], text: 'test', size: 8, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'poly', layer: 3, pts: [[sx, base - 0.46, -0.22], [sx, base - 0.46, 0.22], [sx, base + 0.62, 0.22], [sx, base + 0.62, -0.22]], fill: 'rgba(120,170,230,0.14)', stroke: 'rgba(79,163,224,0.55)', sw: 1 });
+        kChip(it, [sx - 0.26, base + 0.74, 0.02], 'train', '#6b7a90', 1, 8);
+        kChip(it, [sx + 0.24, base + 0.74, 0.02], 'test', '#24517f', 1, 8);
+        kChip(it, [0.36, base + 1.0, 0], 'out-of-sample, RMSE and MAE', '#b4690e', kPh(cyc, 2600, 3000) * (1 - kPh(cyc, 8100, 8500)), 8);
         var mb = REDUCED ? 1 : clamp((el - 300) / 600, 0, 1);
         for (i = 1; i < n; i++) {
           var mom = (s.c[i][1] - s.c[Math.max(0, i - 3)][1]) * 1.4 * mb, mx = X(i) + 0.012;
           it.push({ k: 'box', min: [mx, base - 0.5 + Math.min(0, mom), -0.02], max: [mx + 0.056, base - 0.5 + Math.max(0, mom) + 0.004, 0.02], pal: P3(mom >= 0 ? '#5cc98a' : '#ef7b7b') });
         }
         it.push({ k: 'ln', layer: 0, a: [X(0), base - 0.5, 0], b: [X(n - 1) + 0.1, base - 0.5, 0], col: 'rgba(120,135,150,0.5)' });
-        it.push({ k: 'txt', layer: 6, p: [X(0) + 0.12, base - 0.38, 0], text: 'MACD', size: 7.5, weight: 600, col: '#4b5c72' });
+        it.push({ k: 'txt', layer: 6, p: [X(0) + 0.14, base - 0.36, 0], text: 'MACD', size: 8, weight: 700, col: '#4b5c72' });
         [['GOOG', '#3d93c9', -1.55], ['BTC', '#f7931a', -0.98]].forEach(function (tk, ti) {
           it.push({ k: 'poly', layer: 5, pts: [[tk[2], 0.72, 0.02], [tk[2] + 0.4, 0.72, 0.02], [tk[2] + 0.4, 0.84, 0.02], [tk[2], 0.84, 0.02]], fill: '#ffffff', stroke: tk[1], sw: 1.2 });
           it.push({ k: 'txt', layer: 6, p: [tk[2] + 0.2, 0.78, 0.03], text: tk[0], size: 8, weight: 700, col: tk[1] });
         });
         it.push({ k: 'txt', layer: 6, p: [-1.065, 0.78, 0.03], text: '\u2192', size: 10, weight: 700, col: '#4b5c72' });
-        var spin = REDUCED ? 0.35 : api.t * 0.0018 * (api.hovering ? 3 : 1), C = [1.55, 0.6, -0.2], R = 0.22;
+        var spin = REDUCED ? 0.35 : api.t * 0.0018 * (api.hovering ? 3 : 1), C = [1.62, 0.8, -0.3], R = 0.2;
         var ux = Math.cos(spin), uz = Math.sin(spin), nx = -uz, nz = ux, th = 0.028, front = [], back = [], inner = [];
         for (var j = 0; j < 28; j++) {
           var an = j / 28 * 6.2832, px = Math.cos(an) * R, py = Math.sin(an) * R;
@@ -2325,9 +2848,9 @@
         for (var i = 0; i < 30; i++) { var age = r(), smoker = r() < 0.3; s.pts.push({ a: age, y: smoker ? 0.52 + age * 0.34 + (r() - 0.5) * 0.1 : 0.06 + age * 0.3 + (r() - 0.5) * 0.07, sm: smoker }); }
         s.p0 = null;
       },
-      show: show0,
       build: function (s, api) {
         var it = [], el = startPlay(s, api), per = api.hovering ? 620 : 950, ph = REDUCED ? 0.5 : (api.t % per) / per, i;
+        kStage(it, -1.8, 1.65, -0.4, 0.3, -0.62);
         var beat = REDUCED ? 0 : Math.max(Math.exp(-Math.pow((ph - 0.1) / 0.05, 2)), 0.6 * Math.exp(-Math.pow((ph - 0.28) / 0.05, 2)));
         var sc = 0.02 * (1 + 0.12 * beat), hc = [-1.22, 0.22, 0];
         function heart(z) {
@@ -2348,15 +2871,31 @@
         it.push({ k: 'ln', layer: 0, zb: 2, a: [X0 + 0.04, Y0 + 0.04, Z + 0.01], b: [X0 + 0.04, Y1 - 0.02, Z + 0.01], col: 'rgba(90,110,135,0.7)', w: 1.2 });
         var rev = REDUCED ? 1 : clamp(el / 900, 0, 1);
         s.pts.forEach(function (p, pi) { if (pi / s.pts.length <= rev) it.push({ k: 'pt', layer: 2, p: at(p.a, p.y), r: 2.7, pal: P3(p.sm ? '#f08c62' : '#2a9d8f') }); });
-        var ln = REDUCED ? 1 : clamp((el - 900) / 700, 0, 1);
-        if (ln > 0) {
-          it.push({ k: 'ln', layer: 3, a: at(0, 0.52), b: at(ln, 0.52 + 0.34 * ln), col: '#e76f51', w: 2, dash: [5, 3] });
-          it.push({ k: 'ln', layer: 3, a: at(0, 0.06), b: at(ln, 0.06 + 0.3 * ln), col: '#2a9d8f', w: 2, dash: [5, 3] });
+        // three models take turns fitting the same points, then the jump smoking adds is drawn in
+        var cyc = kLoop(s, api, 12000, 9500), m1 = kPh(cyc, 900, 1700) * (1 - kPh(cyc, 3600, 4000)), m2 = kPh(cyc, 4000, 4800) * (1 - kPh(cyc, 6800, 7200)), m3 = REDUCED ? 1 : kPh(cyc, 7200, 8000) * (1 - kPh(cyc, 11400, 11900));
+        function fitLine(y0, sl, k, col, a, w) { var pts = []; for (var q = 0; q <= 16; q++) { var u = q / 16 * k; pts.push(at(u, y0 + sl * u)); } kBeam(it, pts, col, a, w || 1.8, 3); }
+        if (m1 > 0.01) { fitLine(0.52, 0.34, m1, '#e76f51', m1); fitLine(0.06, 0.3, m1, '#2a9d8f', m1); }
+        if (m2 > 0.01) { fitLine(0.56, 0.27, m2, '#e76f51', m2); fitLine(0.08, 0.26, m2, '#2a9d8f', m2); }
+        if (m3 > 0.01) {
+          [[0.52, '#e76f51', [0, 0.04, 0.1, 0.14, 0.22, 0.27, 0.33]], [0.06, '#2a9d8f', [0, 0.03, 0.08, 0.12, 0.18, 0.23, 0.29]]].forEach(function (gp) {
+            var pts = [], steps = gp[2];
+            for (var q = 0; q < steps.length; q++) { var u0 = q / steps.length, u1 = (q + 1) / steps.length; if (u0 > m3) break; pts.push(at(u0, gp[0] + steps[q])); pts.push(at(Math.min(u1, m3), gp[0] + steps[q])); }
+            kBeam(it, pts, gp[1], m3, 1.8, 3);
+          });
+          var ja = kPh(cyc, 8200, 8900) * (1 - kPh(cyc, 11400, 11900)), jb = at(0.72, 0.06 + 0.22), jt = at(0.72, 0.06 + 0.22 + (0.46 + 0.02) * ease(kPh(cyc, 8200, 8900)));
+          if (ja > 0.01) {
+            kBeam(it, [jb, jt], '#b5452c', ja, 2.2, 4);
+            it.push({ k: 'pt', layer: 5, p: jt, r: 3.4, pal: P3('#e4572e'), a: ja });
+            kChip(it, [jt[0] + 0.3, jt[1] - 0.12, jt[2]], 'smoking', '#b5452c', ja, 8);
+          }
         }
+        kChip(it, [(X0 + X1) / 2, Y1 + 0.12, Z], 'linear', '#24517f', m1, 8.5);
+        kChip(it, [(X0 + X1) / 2, Y1 + 0.12, Z], 'ridge', '#21867a', m2, 8.5);
+        kChip(it, [(X0 + X1) / 2, Y1 + 0.12, Z], 'gradient boosting', '#b4690e', m3, 8.5);
         it.push({ k: 'pt', layer: 4, p: [X0 + 0.16, Y1 - 0.11, Z + 0.03], r: 3, pal: P3('#f08c62') });
-        it.push({ k: 'txt', layer: 5, p: [X0 + 0.22, Y1 - 0.11, Z + 0.03], text: 'smokers', size: 8.5, weight: 600, col: '#4b5c72', align: 'left' });
+        it.push({ k: 'txt', layer: 5, p: [X0 + 0.22, Y1 - 0.11, Z + 0.03], text: 'smokers', size: 8.5, weight: 600, col: '#44546a', align: 'left' });
         it.push({ k: 'pt', layer: 4, p: [X0 + 0.16, Y1 - 0.23, Z + 0.03], r: 3, pal: P3('#2a9d8f') });
-        it.push({ k: 'txt', layer: 5, p: [X0 + 0.22, Y1 - 0.23, Z + 0.03], text: 'non-smokers', size: 8.5, weight: 600, col: '#4b5c72', align: 'left' });
+        it.push({ k: 'txt', layer: 5, p: [X0 + 0.22, Y1 - 0.23, Z + 0.03], text: 'non-smokers', size: 8.5, weight: 600, col: '#44546a', align: 'left' });
         it.push({ k: 'txt', layer: 6, p: [(X0 + X1) / 2, Y0 - 0.11, Z], text: 'age', size: 9.5, col: '#4b5c72' });
         it.push({ k: 'txt', layer: 6, p: [X0 - 0.1, (Y0 + Y1) / 2, Z], text: 'charges', size: 9.5, col: '#4b5c72', rot: -Math.PI / 2 });
         return it;
@@ -2364,62 +2903,87 @@
     },
 
     skincare: {
-      pitch: 0.28, spanX: 3.6, spanY: 2.2, offY: 0.0, hoverYaw: 0.4, hoverPitch: 0.12,
+      pitch: 0.34, spanX: 3.8, spanY: 2.0, offY: 0.0,
       init: function (s) {
-        s.r = rng(4); s.p0 = null; s.cyc = -1; s.cur = null; s.count = [0, 0]; s.arch = -1; s.archT = -1e9;
+        s.r = rng(4); s.p0 = null; s.cyc = -1; s.cur = null; s.count = [0, 0]; s.ac = [0, 0, 0, 0]; s.arch = -1; s.archT = -1e9;
         s.PW = ['hydrating', 'glow', 'gentle', 'smooth', 'calm']; s.NW = ['breakout', 'sticky', 'dry', 'itchy', 'greasy'];
-        s.ARCH = [['tribe', '#2a9d8f'], ['snow leopard', '#3d93c9'], ['churner', '#e76f51'], ['vampire', '#9d1c27']];
+        s.ARCH = [['tribe', '#2a9d8f'], ['snow leopard', '#3d93c9'], ['churner', '#e07a3f'], ['vampire', '#a12a3a']];
       },
-      show: show0,
+      tap: function (s, e) { s.p0 = e.t; s.cyc = -1; },
       build: function (s, api) {
-        var it = [], floor = -0.6, t = api.t, el = startPlay(s, api), i, per = api.hovering ? 1100 : 1600;
-        it.push({ k: 'box', min: [-1.68, floor, -0.26], max: [-0.72, floor + 0.05, 0.26], pal: P3('#e9dcc7') });
-        it.push({ k: 'cyl', b: [-1.5, floor + 0.05, 0], r: 0.11, h: 0.44, n: 18, pal: P3('#a8dcc8') });
-        it.push({ k: 'cyl', b: [-1.5, floor + 0.49, 0], r: 0.035, h: 0.07, n: 10, pal: P3('#e6eef0') });
-        it.push({ k: 'box', min: [-1.53, floor + 0.56, -0.025], max: [-1.42, floor + 0.6, 0.025], pal: P3('#e6eef0') });
-        it.push({ k: 'cyl', b: [-1.2, floor + 0.05, 0.02], r: 0.085, h: 0.32, n: 16, pal: P3('#bfe0f2') });
-        it.push({ k: 'cyl', b: [-1.2, floor + 0.37, 0.02], r: 0.03, h: 0.08, n: 10, pal: P3('#3d93c9') });
-        it.push({ k: 'pt', p: [-1.2, floor + 0.49, 0.02], r: 4.4, pal: P3('#3d93c9') });
-        it.push({ k: 'cyl', b: [-0.92, floor + 0.05, 0], r: 0.15, h: 0.15, n: 20, pal: P3('#f6e7c8') });
-        it.push({ k: 'cyl', b: [-0.92, floor + 0.2, 0], r: 0.155, h: 0.05, n: 20, pal: P3('#d9b26a') });
-        it.push({ k: 'box', min: [-0.42, floor, -0.26], max: [0.42, floor + 0.52, 0.26], pal: P3('#e8f0f6') });
-        var scr = [[-0.32, floor + 0.14, 0.262], [0.32, floor + 0.14, 0.262], [0.32, floor + 0.42, 0.262], [-0.32, floor + 0.42, 0.262]];
-        it.push({ k: 'poly', layer: 2, pts: scr, fill: '#e6f5f2', stroke: '#9fd3c8', sw: 1.2 });
-        it.push({ k: 'txt', layer: 5, p: [0, floor + 0.34, 0.27], text: 'LSTM \u00B7 BERT', size: 8, weight: 700, col: '#1f6f6a' });
-        var cyc = REDUCED ? 0 : Math.floor(el / per), f = REDUCED ? 0.7 : (el % per) / per;
+        var it = [], floor = -0.6, t = api.t, el = startPlay(s, api), i, j, per = 1900, u = api.v.u || 80;
+        kStage(it, -1.94, 1.98, -0.52, 0.5, floor);
+        // a small display of products
+        it.push({ k: 'box', min: [-1.84, floor, -0.24], max: [-0.88, floor + 0.05, 0.24], pal: P3('#e9dcc7') });
+        it.push({ k: 'cyl', b: [-1.65, floor + 0.05, 0], r: 0.11, h: 0.44, n: 18, pal: P3('#a8dcc8') });
+        it.push({ k: 'cyl', b: [-1.65, floor + 0.49, 0], r: 0.035, h: 0.07, n: 10, pal: P3('#e6eef0') });
+        it.push({ k: 'box', min: [-1.68, floor + 0.56, -0.025], max: [-1.57, floor + 0.6, 0.025], pal: P3('#e6eef0') });
+        it.push({ k: 'cyl', b: [-1.35, floor + 0.05, 0.02], r: 0.085, h: 0.32, n: 16, pal: P3('#bfe0f2') });
+        it.push({ k: 'cyl', b: [-1.35, floor + 0.37, 0.02], r: 0.03, h: 0.08, n: 10, pal: P3('#3d93c9') });
+        it.push({ k: 'pt', p: [-1.35, floor + 0.49, 0.02], r: 4.4, pal: P3('#3d93c9') });
+        it.push({ k: 'cyl', b: [-1.07, floor + 0.05, 0], r: 0.15, h: 0.15, n: 20, pal: P3('#f6e7c8') });
+        it.push({ k: 'cyl', b: [-1.07, floor + 0.2, 0], r: 0.155, h: 0.05, n: 20, pal: P3('#d9b26a') });
+        var PROD = [[-1.65, floor + 0.72], [-1.35, floor + 0.62], [-1.07, floor + 0.38]];
+        // the model, a glass case with a small network inside
+        var MX0 = -0.7, MX1 = -0.06, MH = 0.64, MC = (MX0 + MX1) / 2;
+        it.push({ k: 'pl', layer: 0, zb: 4, pts: [[MX0 - 0.03, floor + 0.003, -0.23], [MX1 + 0.03, floor + 0.003, -0.23], [MX1 + 0.03, floor + 0.003, 0.23], [MX0 - 0.03, floor + 0.003, 0.23]], closed: true, fill: 'rgba(40,50,70,0.12)' });
+        it.push({ k: 'box', layer: 1, min: [MX0, floor, -0.2], max: [MX1, floor + MH, 0.2], pal: P3('#d4efe8'), a: 0.32 });
+        var cyc = REDUCED ? 3 : Math.floor(el / per), f = REDUCED ? 0.68 : (el % per) / per;
         if (cyc !== s.cyc) {
-          if (s.cur && !s.cur.done) { s.count[s.cur.pos ? 0 : 1]++; }
           s.cyc = cyc;
-          var pos = s.r() < 0.64;
-          s.cur = { pos: pos, done: false, arch: pos ? (s.r() < 0.7 ? 0 : 1) : (s.r() < 0.6 ? 2 : 3), x0: -1.5 + s.r() * 0.6 };
+          var pos = s.r() < 0.64, words = pos ? s.PW : s.NW;
+          s.cur = { pos: pos, word: words[Math.floor(s.r() * words.length)], pi: Math.floor(s.r() * 3), arch: pos ? (s.r() < 0.7 ? 0 : 1) : (s.r() < 0.6 ? 2 : 3), counted: false, assigned: false };
         }
-        var scanY = floor + 0.17 + (REDUCED ? 0.1 : (0.5 + 0.5 * Math.sin(t * (f > 0.3 && f < 0.5 ? 0.02 : 0.006))) * 0.08);
-        it.push({ k: 'ln', layer: 3, a: [-0.3, scanY, 0.265], b: [0.3, scanY, 0.265], col: 'rgba(42,157,143,0.7)', w: 1.4 });
-        var BIN = [[0.95, '#5cc98a', '+'], [1.5, '#ef7b7b', '\u2212']];
+        var c = s.cur, fp = REDUCED ? 1 : kPh(f, 0.4, 0.6);
+        var LX = [MX0 + 0.12, MC, MX1 - 0.12], NY = [0.13, 0.26, 0.39, 0.52];
+        for (i = 0; i < 2; i++) {
+          var lit = REDUCED ? 0.4 : (i === 0 ? clamp(Math.min(fp * 3, (0.6 - fp) * 4), 0, 1) : clamp(Math.min((fp - 0.4) * 3, (1 - fp) * 4), 0, 1));
+          for (j = 0; j < 4; j++) for (var k = 0; k < 4; k++) {
+            it.push({ k: 'ln', layer: 2, a: [LX[i], floor + NY[j], 0], b: [LX[i + 1], floor + NY[k], 0], col: 'rgba(42,157,143,' + (0.14 + 0.6 * lit * ((j + k) % 3 === 0 ? 1 : 0.55)).toFixed(3) + ')', w: 1 });
+          }
+        }
+        for (i = 0; i < 3; i++) for (j = 0; j < 4; j++) {
+          var on = REDUCED ? 0.4 : clamp(1 - Math.abs(fp * 2.6 - i * 1.1 - 0.15) * 1.6, 0, 1);
+          it.push({ k: 'pt', layer: 3, p: [LX[i], floor + NY[j], 0], r: 2.7 + 1.3 * on, pal: P3(on > 0.3 ? '#2a9d8f' : '#9fd3c8'), hl: on });
+        }
+        if (!REDUCED && fp > 0 && fp < 1) {
+          var scx = lerp(MX0 + 0.03, MX1 - 0.03, fp);
+          kBeam(it, [[scx, floor + 0.04, 0.21], [scx, floor + MH - 0.04, 0.21]], '#2a9d8f', 0.85, 1.4, 4);
+        }
+        kChip(it, [MC, floor + MH + 0.17, 0], 'LSTM and BERT', '#21867a', 1, 8.5);
+        // positive and negative stacks
+        var BIN = [[0.2, '#2f9e5f', '+', '#a8e0bf', '#5cc98a'], [0.5, '#c0392b', '\u2212', '#f1b6b6', '#e87d7d']];
         BIN.forEach(function (bn, bi) {
-          it.push({ k: 'box', min: [bn[0] - 0.2, floor, -0.2], max: [bn[0] + 0.2, floor + 0.14, 0.2], pal: P3(bn[1]) });
-          var n = Math.min(6, Math.floor(s.count[bi] / 2));
-          for (var k = 0; k < n; k++) it.push({ k: 'box', layer: 2, min: [bn[0] - 0.12, floor + 0.145 + k * 0.022, -0.1], max: [bn[0] + 0.12, floor + 0.16 + k * 0.022, 0.1], pal: P3(bi ? '#fbe3e3' : '#e3f6ea') });
-          it.push({ k: 'txt', layer: 6, p: [bn[0], floor + 0.38, 0], text: bn[2] + ' ' + s.count[bi], size: 11, weight: 700, col: bi ? '#b91c1c' : '#15803d' });
-          var words = bi ? s.NW : s.PW, wi = Math.floor(t / 2400 + bi * 2) % words.length, wf = (t % 2400) / 2400, wal = Math.min(1, Math.min(wf, 1 - wf) * 6);
-          it.push({ k: 'poly', layer: 5, pts: [[bn[0] - 0.24, floor + 0.53, 0], [bn[0] + 0.24, floor + 0.53, 0], [bn[0] + 0.24, floor + 0.67, 0], [bn[0] - 0.24, floor + 0.67, 0]], fill: 'rgba(255,255,255,' + (0.95 * wal) + ')', stroke: rgba(hex(bi ? '#ef7b7b' : '#5cc98a'), wal), sw: 1 });
-          it.push({ k: 'txt', layer: 6, p: [bn[0], floor + 0.6, 0.01], text: words[wi], size: 9, weight: 600, col: bi ? '#b91c1c' : '#15803d', alpha: wal });
+          it.push({ k: 'box', min: [bn[0] - 0.11, floor, -0.11], max: [bn[0] + 0.11, floor + 0.06, 0.11], pal: P3(bn[3]) });
+          var n = Math.min(8, s.count[bi]);
+          for (var q = 0; q < n; q++) it.push({ k: 'box', layer: 2, min: [bn[0] - 0.085, floor + 0.065 + q * 0.034, -0.085], max: [bn[0] + 0.085, floor + 0.09 + q * 0.034, 0.085], pal: P3(bn[4]) });
+          it.push({ k: 'txt', layer: 6, p: [bn[0], floor + 0.42, 0], text: bn[2] + ' ' + s.count[bi], size: 10, weight: 700, col: bn[1] });
         });
-        var c = s.cur, P, ent = [-0.46, floor + 0.3, 0.05], ex = [0.46, floor + 0.3, 0.05], bin = [c.pos ? 0.95 : 1.5, floor + 0.22, 0.05], vis = true;
-        if (f < 0.3) { var u = f / 0.3; P = lerp3([c.x0, floor + 0.72, 0.1], ent, u); P[1] += 0.12 * Math.sin(Math.PI * u); }
-        else if (f < 0.5) { P = ent; vis = false; }
-        else if (f < 0.85) { var v2 = (f - 0.5) / 0.35; P = lerp3(ex, bin, ease(v2)); P[1] += 0.28 * Math.sin(Math.PI * v2); }
-        else { P = bin; vis = false; if (!c.done) { c.done = true; s.count[c.pos ? 0 : 1]++; s.arch = c.arch; s.archT = t; } }
-        if (vis) {
-          var cls = f >= 0.5 ? 1 : 0, fill = cls ? hex(c.pos ? '#22c55e' : '#ef4444') : hex('#cbd5e1'), w = 0.1, h = 0.07;
-          it.push({ k: 'pl', layer: 5, pts: [[P[0] - w, P[1] - h, P[2]], [P[0] + w, P[1] - h, P[2]], [P[0] + w, P[1] + h, P[2]], [P[0] - w * 0.2, P[1] + h, P[2]], [P[0] - w * 0.45, P[1] + h + 0.045, P[2]], [P[0] - w * 0.5, P[1] + h, P[2]], [P[0] - w, P[1] + h, P[2]]], closed: true, fill: rgba(fill, 0.96), col: 'rgba(255,255,255,0.85)', w: 1 });
-          it.push({ k: 'txt', layer: 6, p: P, text: cls ? (c.pos ? '+' : '\u2212') : '\u2026', size: cls ? 12 : 11, weight: 700, col: '#ffffff' });
+        // the review travels from a product through the model to its verdict
+        var P0 = [PROD[c.pi][0], PROD[c.pi][1], 0.05], E = [MX0 - 0.02, floor + 0.36, 0.05], X = [MX1 + 0.02, floor + 0.36, 0.05];
+        var ti = c.pos ? 0 : 1, T = [BIN[ti][0], floor + 0.52, 0.02], bp = null, st = 0, bal = 0;
+        if (f < 0.18) { bp = [P0[0], P0[1] + 0.06 * f / 0.18, P0[2]]; bal = backOut(f / 0.18); }
+        else if (f < 0.4) { var path1 = kArc([P0[0], P0[1] + 0.06, P0[2]], E, 0.2, 16), part1 = kPart(path1, ease((f - 0.18) / 0.22)); kBeam(it, part1, '#9aa9bc', 0.35, 1, 4); bp = part1[part1.length - 1]; bal = 1; }
+        else if (f >= 0.6 && f < 0.78) { var path2 = kArc(X, T, 0.22, 16), part2 = kPart(path2, ease((f - 0.6) / 0.18)); kBeam(it, part2, c.pos ? '#22a06b' : '#d64545', 0.55, 1.2, 4); bp = part2[part2.length - 1]; st = c.pos ? 1 : 2; bal = 1 - kPh(f, 0.74, 0.78); }
+        if (bp) it.push({ k: 'sprite', layer: 7, p: bp, size: 1, text: c.word, st: st, al: bal, fs: 8, draw: kDrawBubble });
+        if (!REDUCED && f >= 0.74 && !c.counted) { c.counted = true; s.count[ti]++; }
+        // then the customer is sorted onto an archetype card
+        var BX0 = 0.78, BX1 = 1.92, BZ = -0.3, CP = [[1.07, floor + 0.76], [1.63, floor + 0.76], [1.07, floor + 0.3], [1.63, floor + 0.3]];
+        it.push({ k: 'box', min: [BX0 - 0.02, floor, BZ - 0.07], max: [BX1 + 0.02, floor + 0.05, BZ + 0.07], pal: P3('#dfe6ee') });
+        it.push({ k: 'poly', layer: 1, pts: [[BX0, floor + 0.05, BZ], [BX1, floor + 0.05, BZ], [BX1, floor + 1.02, BZ], [BX0, floor + 1.02, BZ]], fill: 'rgba(255,255,255,0.9)', stroke: '#c9d8e6', sw: 1 });
+        if (!REDUCED && f >= 0.78 && f < 0.98) {
+          var dest = [CP[c.arch][0], CP[c.arch][1], BZ + 0.06], path3 = kArc([T[0], floor + 0.4, 0], dest, 0.3, 18), part3 = kPart(path3, ease((f - 0.78) / 0.2));
+          kBeam(it, part3, s.ARCH[c.arch][1], 0.85, 1.6, 5);
+          it.push({ k: 'pt', layer: 6, p: part3[part3.length - 1], r: 4.4, pal: P3(s.ARCH[c.arch][1]), hl: 0.7 });
         }
+        if (!REDUCED && f >= 0.97 && !c.assigned) { c.assigned = true; s.ac[c.arch]++; s.arch = c.arch; s.archT = t; }
+        var cw = clamp(0.5 * u, 34, 58), ch = clamp(0.4 * u, 28, 46), cfs = clamp(0.082 * u, 6.5, 8.8);
         s.ARCH.forEach(function (a, ai) {
-          var g = s.arch === ai ? Math.exp(-(t - s.archT) / 900) : 0, ax = -1.3 + ai * 0.86;
-          it.push({ k: 'pt', layer: 5, p: [ax - 0.04, floor - 0.2, 0.36], r: 3 + 2 * g, pal: P3(a[1]) });
-          it.push({ k: 'txt', layer: 6, p: [ax + 0.02, floor - 0.2, 0.36], text: a[0], size: 8.5, weight: g > 0.2 ? 700 : 500, col: g > 0.2 ? a[1] : '#4b5c72', align: 'left' });
+          var g = s.arch === ai ? Math.exp(-(t - s.archT) / 900) : 0;
+          it.push({ k: 'sprite', layer: 7, p: [CP[ai][0], CP[ai][1], BZ + 0.02], size: 1, w: cw, h: ch, fs: cfs, name: a[0], c: a[1], n: s.ac[ai], g: g, ic: ai, draw: kDrawCard });
         });
+        kChip(it, [(BX0 + BX1) / 2, floor + 1.16, BZ], 'customer archetypes', '#24517f', 1, 8.5);
+        kChip(it, [-1.36, floor + 1.16, 0], '285k Sephora reviews', '#24517f', 1, 8.5);
         return it;
       }
     }
@@ -2461,6 +3025,25 @@
   for (var fk in FIT) {
     if (FIT.hasOwnProperty(fk) && SCENES[fk]) { SCENES[fk].fit = FIT[fk][0]; SCENES[fk].offX = FIT[fk][1]; SCENES[fk].offY = FIT[fk][2]; }
   }
+
+  /* measured extents of the rebuilt toys, so each one fills its canvas at any width */
+  var EXT = {
+    hoop: [-2.088, 2.021, -1.134, 0.97],
+    piano: [-1.749, 1.776, -0.984, 0.89],
+    eu: [-1.972, 1.923, -0.526, 1.066],
+    pitch: [-2.342, 2.342, -0.791, 1.314],
+    weather: [-1.905, 1.797, -1.035, 0.842],
+    equalizer: [-1.965, 2.015, -0.945, 0.977],
+    orderbook: [-2.072, 2.072, -1.087, 1.092],
+    volsurface: [-1.746, 2.128, -1.15, 0.965],
+    flights: [-1.844, 1.839, -0.516, 0.972],
+    bandit: [-1.809, 1.791, -0.776, 0.928],
+    bitcoin: [-1.684, 1.932, -1.033, 1.064],
+    health: [-1.888, 1.732, -0.781, 0.762],
+    skincare: [-2.127, 2.094, -0.719, 0.847],
+    clusters: [-1.644, 1.483, -0.875, 1.754]
+  };
+  for (var ek in EXT) if (EXT.hasOwnProperty(ek) && SCENES[ek]) SCENES[ek].ext = EXT[ek];
 
   /* ------------------------------------------------------------------ particle disk in the About header */
   var VX_BANDS = [

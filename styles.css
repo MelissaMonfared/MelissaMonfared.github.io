@@ -1035,3 +1035,78 @@ h1.part-title { display: flex; align-items: center; gap: 14px; font-family: var(
   .topbar-tools { gap: 6px; }
   .topbar .theme-toggle { width: 32px; height: 32px; }
 }
+
+/* toys lift a little under the pointer */
+.js-ready .viz3d { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.35s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .viz3d:hover { transform: translateY(-3px); filter: drop-shadow(0 16px 18px rgba(19, 41, 75, 0.16)); }
+  :root[data-theme="dark"] .viz3d:hover { filter: drop-shadow(0 18px 20px rgba(0, 0, 0, 0.55)); }
+  .viz3d.is-grabbing { transform: translateY(-1px) scale(0.995); }
+}
+
+/* a smaller name on the About page, and no small name in the header there */
+.hero .site-name { font-size: clamp(2.1rem, 4.4vw, 3rem); letter-spacing: -0.02em; margin-bottom: 12px; }
+.brand.is-home { visibility: hidden; }
+
+/* the rebuilt project toys get a little more room */
+.project-card .viz3d.proj-viz { height: 176px; }
+
+/* ================================================================== skills atlas */
+.skill-dist { display: flex; gap: 4px; height: 14px; margin: 4px 0 22px; padding: 0; list-style: none; }
+.skill-dist li { position: relative; flex: var(--n) 1 0; min-width: 10px; border-radius: 999px; background: var(--hc); cursor: pointer; opacity: 0; transform: scaleX(0); transform-origin: left center;
+  transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.5s ease, filter 0.2s ease, box-shadow 0.2s ease; transition-delay: calc(var(--i) * 55ms); }
+.skill-dist.is-in li { opacity: 1; transform: none; }
+.skill-dist li:hover, .skill-dist li.is-lit { filter: brightness(1.08) saturate(1.2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hc) 28%, transparent); transition-delay: 0s; }
+.skill-dist li::after { content: attr(data-label); position: absolute; bottom: calc(100% + 9px); left: 50%; z-index: 3; transform: translate(-50%, 4px); padding: 5px 10px; border-radius: 9px;
+  background: var(--color-ink); color: var(--color-bg); font: 600 0.75rem/1.2 var(--font-sans); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.15s ease, transform 0.15s ease; }
+.skill-dist li:hover::after { opacity: 1; transform: translate(-50%, 0); }
+.skill-dist li:first-child::after { left: 0; transform: translate(0, 4px); }
+.skill-dist li:first-child:hover::after { transform: none; }
+.skill-dist li:last-child::after { left: auto; right: 0; transform: translate(0, 4px); }
+.skill-dist li:last-child:hover::after { transform: none; }
+.skill-grid.is-atlas, :root[data-theme="dark"] .skill-grid.is-atlas { column-count: 2; column-gap: 16px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.skill-grid.is-atlas .skill-card, :root[data-theme="dark"] .skill-grid.is-atlas .skill-card {
+  display: block; position: relative; margin: 0 0 16px; padding: 16px 16px 17px 18px; border: 1px solid var(--color-line); border-radius: 18px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--hc) 10%, transparent) 0%, transparent 55%), var(--card);
+  break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; overflow: hidden;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease, border-color 0.35s ease; }
+:root[data-theme="dark"] .skill-grid.is-atlas .skill-card { background: linear-gradient(150deg, color-mix(in srgb, var(--hc) 17%, transparent) 0%, transparent 55%), var(--card); }
+.skill-grid.is-atlas .skill-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--hc); opacity: 0.85; }
+.skill-grid.is-atlas .skill-card::after { display: none; }
+.skill-grid.is-atlas .skill-card:hover, .skill-grid.is-atlas .skill-card.is-lit, :root[data-theme="dark"] .skill-grid.is-atlas .skill-card:hover, :root[data-theme="dark"] .skill-grid.is-atlas .skill-card.is-lit {
+  transform: translateY(-3px); border-color: color-mix(in srgb, var(--hc) 45%, transparent);
+  box-shadow: 0 18px 34px -24px color-mix(in srgb, var(--hc) 75%, #000000), 0 0 0 3px color-mix(in srgb, var(--hc) 14%, transparent); }
+.skill-grid.is-atlas .skill-head { display: flex; align-items: center; gap: 11px; margin: 0 0 13px; padding: 0; }
+.skill-grid.is-atlas .skill-head .skill-icon, :root[data-theme="dark"] .skill-grid.is-atlas .skill-head .skill-icon {
+  box-sizing: content-box; width: 18px; height: 18px; flex: none; margin: 0; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--hc) 14%, #ffffff); color: var(--hc); animation: none; }
+:root[data-theme="dark"] .skill-grid.is-atlas .skill-head .skill-icon { background: color-mix(in srgb, var(--hc) 24%, #172338); color: color-mix(in srgb, var(--hc) 60%, #ffffff); }
+.skill-grid.is-atlas .skill-title { flex: 1; margin: 0; font: 600 1.04rem/1.25 var(--font-serif); color: var(--color-ink); text-align: left; }
+.skill-grid.is-atlas .sr-only-n { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skill-ring { width: 36px; height: 36px; flex: none; }
+.skill-ring circle { fill: none; stroke-width: 3.4; }
+.skill-ring .sr-track { stroke: color-mix(in srgb, var(--hc) 18%, transparent); }
+.skill-ring .sr-val { stroke: var(--hc); stroke-linecap: round; stroke-dasharray: 0 94.25; transform: rotate(-90deg); transform-origin: 18px 18px; transition: stroke-dasharray 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s; }
+:root[data-theme="dark"] .skill-ring .sr-val { stroke: color-mix(in srgb, var(--hc) 70%, #ffffff); }
+.skill-card.is-in .skill-ring .sr-val { stroke-dasharray: calc(var(--p) * 94.25) 94.25; }
+.skill-ring text { fill: var(--color-ink); font: 700 11px var(--font-sans); text-anchor: middle; dominant-baseline: middle; }
+.skill-grid.is-atlas .skill-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+.skill-grid.is-atlas .skill-chips .chip, :root:not([data-theme="dark"]) .skill-grid.is-atlas .skill-chips .chip, :root[data-theme="dark"] .skill-grid.is-atlas .skill-chips .chip {
+  display: inline-block; margin: 0; padding: 5px 11px; border: 1px solid color-mix(in srgb, var(--hc) 24%, transparent); border-radius: 11px;
+  background: color-mix(in srgb, var(--hc) 9%, #ffffff); color: var(--color-ink); font: 500 0.86rem/1.35 var(--font-sans); cursor: default;
+  opacity: 0; transform: translateY(7px) scale(0.97);
+  transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s ease, border-color 0.2s ease; transition-delay: calc(var(--k, 0) * 26ms + 120ms); }
+:root[data-theme="dark"] .skill-grid.is-atlas .skill-chips .chip { background: color-mix(in srgb, var(--hc) 15%, #16233a); border-color: color-mix(in srgb, var(--hc) 32%, transparent); }
+.skill-grid.is-atlas .skill-card.is-in .skill-chips .chip { opacity: 1; transform: none; }
+.skill-grid.is-atlas .skill-chips .chip::after { content: none; }
+.skill-grid.is-atlas .skill-chips .chip b { font-weight: 600; }
+.skill-grid.is-atlas .skill-chips .chip .chip-sub { color: var(--color-ink-soft); font-weight: 400; }
+.skill-grid.is-atlas .skill-chips .chip:hover { background: color-mix(in srgb, var(--hc) 20%, #ffffff); border-color: var(--hc); transition-delay: 0s; }
+:root[data-theme="dark"] .skill-grid.is-atlas .skill-chips .chip:hover { background: color-mix(in srgb, var(--hc) 28%, #16233a); }
+.skill-grid.is-atlas.is-searching .skill-chips .chip { opacity: 0.28; transition-delay: 0s; }
+.skill-grid.is-atlas.is-searching .skill-chips .chip.is-match, :root[data-theme="dark"] .skill-grid.is-atlas.is-searching .skill-chips .chip.is-match { opacity: 1; }
+.skill-grid.is-atlas.is-searching .skill-chips .chip.is-match { background: #fff3c4; border-color: #e9c45a; box-shadow: 0 0 0 2px rgba(233, 196, 90, 0.35); }
+:root[data-theme="dark"] .skill-grid.is-atlas.is-searching .skill-chips .chip.is-match { background: #3b3317; border-color: #b4952e; box-shadow: 0 0 0 2px rgba(226, 182, 92, 0.3); }
+.skill-grid.is-atlas.is-searching .skill-card.is-empty { opacity: 0.4; }
+@media (max-width: 760px) { .skill-grid.is-atlas, :root[data-theme="dark"] .skill-grid.is-atlas { column-count: 1; } }
+@media (prefers-reduced-motion: reduce) { .skill-dist li, .skill-grid.is-atlas .skill-chips .chip, .skill-ring .sr-val { transition: none; } }
+@media print { .skill-dist { display: none; } .skill-grid.is-atlas .skill-chips .chip { opacity: 1; transform: none; } }
