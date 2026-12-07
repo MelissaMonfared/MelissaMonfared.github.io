@@ -1646,6 +1646,34 @@
       { k: 'poly', pts: [W(0.86, 0, 0.05), W(0.7, 0, 0.1), W(0.62, 0, 0.06), W(0.78, 0, 0.02)], fill: rgba(hex('#3b4a5e'), a) }
     ];
   }
+  function drawLens(ctx, x, y, k, it) {
+    var R = it.size * k, rim = ['#2b3a4f', '#2a9d8f', '#16a34a', '#dc2626', '#d99a1e'][it.st || 0];
+    ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
+    ctx.strokeStyle = rim; ctx.lineWidth = Math.max(2.2, R * 0.3);
+    ctx.beginPath(); ctx.moveTo(R * 0.7, -R * 0.7); ctx.lineTo(R * 1.55, -R * 1.55); ctx.stroke();
+    ctx.fillStyle = 'rgba(226,244,252,0.9)'; ctx.lineWidth = Math.max(1.8, R * 0.22);
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(1, R * 0.13);
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.62, 3.5, 4.5); ctx.stroke();
+    if (it.st >= 2) {
+      ctx.fillStyle = rim; ctx.font = '700 ' + Math.round(R * 1.15) + 'px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.st === 2 ? '\u2713' : (it.st === 4 ? '\u2726' : '?'), 0, R * 0.06);
+    }
+    ctx.restore();
+  }
+  function drawLock(ctx, x, y, k, it) {
+    var R = it.size * k;
+    ctx.save(); ctx.translate(x, y);
+    ctx.strokeStyle = '#2b3a4f'; ctx.lineWidth = Math.max(1.6, R * 0.3);
+    ctx.beginPath(); ctx.arc(0, -R * 0.3, R * 0.55, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#e9a23b'; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-R * 0.85, -R * 0.35, R * 1.7, R * 1.3, R * 0.28); else ctx.rect(-R * 0.85, -R * 0.35, R * 1.7, R * 1.3);
+    ctx.fill();
+    ctx.fillStyle = '#2b3a4f'; ctx.beginPath(); ctx.arc(0, R * 0.2, R * 0.2, 0, 6.2832); ctx.fill();
+    ctx.fillRect(-R * 0.07, R * 0.2, R * 0.14, R * 0.42);
+    ctx.restore();
+  }
+
   function drawClock(ctx, x, y, k, it) {
     var R = it.size * k, t = it.t || 0;
     ctx.save();
@@ -1724,6 +1752,181 @@
 
 
   var PROJECT_SCENES = {
+    mule: {
+      pitch: 0.5, spanX: 3.5, spanY: 1.6,
+      init: function (s) {
+        s.r = rng(21); s.p0 = null; s.lx = null;
+        // the exam mixes 50% fan-out, 25% peel chain and 25% structuring; the starter model never saw a peel chain
+        s.PAT = ['fan-out', 'peel chain', 'structuring'];
+        s.CATCH = [[0.95, 0, 0.6], [0.95, 1, 0.75]];
+        // the wallet flow: one victim, eight exam wallets in a crowd of other receivers, three ways out
+        var g = rng(5), a, b;
+        s.V = [-0.97, 0, -0.08];
+        s.EXIT = [[1.0, -0.62, 'swap'], [1.08, -0.1, 'off-ramp'], [1.0, 0.42, 'bridge']];
+        s.NODE = [];
+        var cols = [-0.46, -0.16, 0.14, 0.44], rows = [-0.48, 0.3];
+        for (a = 0; a < 2; a++) for (b = 0; b < 4; b++) s.NODE.push([cols[b] + (g() - 0.5) * 0.1, rows[a] + (g() - 0.5) * 0.12 + (b % 2 ? 0.07 : -0.05)]);
+        s.CROWD = [];
+        for (a = 0; a < 30; a++) { var an = g() * 6.2832, rr = 0.2 + g() * 0.5; s.CROWD.push([Math.cos(an) * rr * 1.05, -0.09 + Math.sin(an) * rr * 0.78]); }
+        s.fresh = function () {
+          s.ex = [0, 1].map(function (rd) {
+            var order = [0, 0, 0, 0, 1, 1, 2, 2], slots = [0, 1, 2, 3, 4, 5, 6, 7], q, sw, tmp;
+            for (q = 7; q > 0; q--) { sw = Math.floor(s.r() * (q + 1)); tmp = order[q]; order[q] = order[sw]; order[sw] = tmp; }
+            for (q = 7; q > 0; q--) { sw = Math.floor(s.r() * (q + 1)); tmp = slots[q]; slots[q] = slots[sw]; slots[sw] = tmp; }
+            return order.map(function (pi, i) { return { pi: pi, caught: s.r() < s.CATCH[rd][pi], node: slots[i], exit: Math.floor(s.r() * 3) }; });
+          });
+          if (s.ex[0].filter(function (m) { return !m.caught; }).length < 2) s.ex[0][0].pi = 1, s.ex[0][0].caught = false;
+        };
+        s.fresh();
+      },
+      show: show0,
+      tap: function (s, e) { s.fresh(); s.p0 = e.t; },
+      build: function (s, api) {
+        var it = [], floor = -0.42, t = api.t, el = startPlay(s, api), i, k, GAP = 1500, N = 8, S = 1.05;
+        var EXAM = (N - 1) * GAP + 3800 + 700, RET = 1900, LOOP = EXAM * 2 + RET + 1600;
+        if (REDUCED) el = EXAM + RET + 5600;
+        else if (el > LOOP) { s.fresh(); s.p0 = t; el = 0; }
+        var rd = el < EXAM ? 0 : (el < EXAM + RET ? -1 : 1);
+        var ex = s.ex[rd === 1 ? 1 : 0], u0 = rd === 1 ? el - EXAM - RET : (rd === 0 ? el : EXAM);
+        function NP(n) { return [s.NODE[n][0], floor, s.NODE[n][1]]; }
+        function XP(x) { return [s.EXIT[x][0], floor, s.EXIT[x][1]]; }
+        var V = [s.V[0], floor, s.V[2]];
+        // state of every exam wallet so far
+        var flagged = {}, escaped = {}, scanNode = -1, flash = 0;
+        for (i = 0; i < N; i++) {
+          var uu = u0 - i * GAP;
+          if (uu >= 1600 && uu < 2200) scanNode = ex[i].node;
+          if (uu >= 2200 && uu < 2800) flash = ex[i].caught ? 2 : 3;
+          if (uu >= 2200) { if (ex[i].caught) flagged[ex[i].node] = true; else escaped[ex[i].node] = ex[i].exit; }
+        }
+        if (rd === -1) { flagged = {}; escaped = {}; s.ex[0].forEach(function (m) { if (m.caught) flagged[m.node] = true; else escaped[m.node] = m.exit; }); }
+        var retr = rd === -1 ? (el - EXAM) / RET : -1;
+        if (retr >= 0) flash = 4;
+        // the crowd of other receiving wallets, faint, all fed by the victim
+        s.CROWD.forEach(function (c, ci) {
+          var p = [c[0], floor, c[1]];
+          it.push({ k: 'ln', layer: 0, a: V, b: p, col: 'rgba(95,175,200,0.16)', w: 0.8 });
+          it.push({ k: 'pt', layer: 1, p: p, r: 2.1, pal: P3(ci % 3 ? '#b9e3ec' : '#cfe0f5') });
+        });
+        // victim and exits
+        it.push({ k: 'pt', layer: 2, p: V, r: 9.5, pal: P3('#d4ecfb'), hl: 0.5 + (REDUCED ? 0 : 0.3 * Math.sin(t * 0.004)) });
+        it.push({ k: 'txt', layer: 6, p: [V[0] - 0.15, floor + 0.01, V[2]], text: 'victim', size: 8.5, weight: 600, col: '#4b5c72', align: 'right' });
+        s.EXIT.forEach(function (x, xi) {
+          var hit = 0;
+          for (var key in escaped) if (escaped.hasOwnProperty(key) && escaped[key] === xi) hit++;
+          it.push({ k: 'pt', layer: 2, p: XP(xi), r: 7, pal: P3(hit ? '#f6b3a6' : '#bcd7f3'), hl: hit ? 0.6 : 0.2 });
+          it.push({ k: 'txt', layer: 6, p: [x[0] + 0.12, floor + 0.01, x[1]], text: x[2], size: 8, weight: 600, col: hit ? '#c2410c' : '#4b5c72', align: 'left' });
+        });
+        // the eight exam wallets, their flows in and out
+        for (k = 0; k < N; k++) {
+          var np = NP(k), fl = flagged[k], es = escaped.hasOwnProperty(k);
+          it.push({ k: 'ln', layer: 0, a: V, b: np, col: fl ? 'rgba(220,60,60,0.55)' : 'rgba(42,157,170,0.45)', w: 1.3 });
+          s.EXIT.forEach(function (x, xi) {
+            var hot = es && escaped[k] === xi;
+            it.push({ k: 'ln', layer: 0, a: np, b: XP(xi), col: hot ? 'rgba(234,88,12,0.85)' : 'rgba(120,150,185,0.12)', w: hot ? 1.8 : 0.8 });
+          });
+          if (fl) it.push({ k: 'pl', layer: 1, pts: ring([np[0], floor + 0.002, np[2]], 0.075, 14, 'xz'), closed: true, fill: 'rgba(229,72,77,0.18)', col: 'rgba(229,72,77,0.7)', w: 1.2 });
+          it.push({ k: 'pt', layer: 2, p: np, r: fl ? 5.2 : 4.4, pal: P3(fl ? '#e5484d' : (es ? '#f2a65a' : '#5ccfd8')), hl: k === scanNode ? 0.8 : 0.25 });
+        }
+        it.push({ k: 'txt', layer: 6, p: [0, floor - 0.2, 0.62], text: 'wallet flow on Solana', size: 8.5, weight: 600, col: '#4b5c72' });
+        // the hidden exam, sealed so the coding agent cannot read it
+        var exX = -1.66, ez = -0.66, eh = 0.42;
+        it.push({ k: 'poly', layer: 2, pts: [[exX - 0.15, floor + 0.02, ez], [exX + 0.15, floor + 0.02, ez], [exX + 0.15, floor + 0.02 + eh, ez], [exX - 0.15, floor + 0.02 + eh, ez]], fill: '#ffffff', stroke: '#c9d8e6', sw: 1.2 });
+        for (k = 0; k < 3; k++) it.push({ k: 'ln', layer: 3, a: [exX - 0.1, floor + eh - 0.06 - k * 0.07, ez + 0.005], b: [exX + (k === 2 ? 0.0 : 0.1), floor + eh - 0.06 - k * 0.07, ez + 0.005], col: 'rgba(120,140,165,0.6)', w: 1.3 });
+        it.push({ k: 'sprite', layer: 4, p: [exX, floor + 0.14, ez + 0.01], size: 7, draw: drawLock });
+        it.push({ k: 'txt', layer: 6, p: [exX, floor - 0.12, ez], text: 'hidden exam', size: 8.5, weight: 600, col: '#4b5c72' });
+        // the detector glides to whichever wallet is being scored
+        var tgt = scanNode >= 0 ? NP(scanNode) : [0, floor, -0.1];
+        if (s.lx == null || REDUCED) s.lx = [tgt[0], tgt[2]];
+        s.lx[0] += (tgt[0] - s.lx[0]) * 0.16; s.lx[1] += (tgt[2] - s.lx[1]) * 0.16;
+        var lensY = floor + 0.66 + (REDUCED ? 0 : 0.02 * Math.sin(t * 0.003)), LX = s.lx[0], LZ = s.lx[1];
+        var beamCol = flash === 2 ? '22,163,74' : (flash === 3 ? '220,38,38' : (flash === 4 ? '217,154,30' : '42,157,143'));
+        var beamA = flash ? 0.2 : (scanNode >= 0 ? 0.24 : 0.08);
+        it.push({ k: 'poly', layer: 1, zb: -0.3, pts: [[LX - 0.05, lensY - 0.08, LZ], [LX + 0.05, lensY - 0.08, LZ], [LX + 0.15, floor + 0.01, LZ], [LX - 0.15, floor + 0.01, LZ]], fill: 'rgba(' + beamCol + ',' + beamA + ')', stroke: 'rgba(' + beamCol + ',0.28)', sw: 1 });
+        it.push({ k: 'sprite', layer: 5, p: [LX, lensY, LZ], size: 10, st: flash || (scanNode >= 0 ? 1 : 0), draw: drawLens });
+        it.push({ k: 'txt', layer: 6, p: [LX - 0.03, lensY + 0.26, LZ], text: retr >= 0 ? 'retraining' : (rd === 1 ? 'retrained detector' : 'starter detector'), size: 8.5, weight: 600, col: retr >= 0 ? '#b7791f' : '#4b5c72' });
+        // little red money mules carrying the coins out of the victim's wallet
+        function mule(x, y, z, ph, a) {
+          var c = '#e0584c', dk = '#a8352c', by = y + 0.075 * S, sw = REDUCED ? 0 : 0.02 * S * Math.sin(ph);
+          [[0.045, 0.022, 1], [0.045, -0.022, -1], [-0.045, 0.022, -1], [-0.045, -0.022, 1]].forEach(function (L) {
+            it.push({ k: 'ln', a: [x + L[0] * S, by - 0.01, z + L[1] * S], b: [x + L[0] * S + sw * L[2], y, z + L[1] * S], col: rgba(hex(dk), a), w: 2.3 });
+          });
+          it.push({ k: 'cyl', axis: 'x', b: [x - 0.066 * S, by + 0.02 * S, z], r: 0.042 * S, h: 0.132 * S, n: 12, pal: P3(c), a: a });
+          it.push({ k: 'ln', a: [x + 0.058 * S, by + 0.035 * S, z], b: [x + 0.088 * S, by + 0.08 * S, z], col: rgba(hex(c), a), w: 3.8 });
+          it.push({ k: 'pt', p: [x + 0.1 * S, by + 0.09 * S, z], r: 4.4 * S, pal: P3(c), a: a });
+          it.push({ k: 'pt', p: [x + 0.128 * S, by + 0.077 * S, z + 0.005], r: 2.6 * S, pal: P3('#f3c8a4'), a: a });
+          it.push({ k: 'ln', a: [x + 0.093 * S, by + 0.12 * S, z - 0.012 * S], b: [x + 0.08 * S, by + 0.19 * S, z - 0.02 * S], col: rgba(hex(dk), a), w: 2.5 });
+          it.push({ k: 'ln', a: [x + 0.106 * S, by + 0.12 * S, z + 0.012 * S], b: [x + 0.118 * S, by + 0.19 * S, z + 0.02 * S], col: rgba(hex(c), a), w: 2.5 });
+          it.push({ k: 'pt', layer: 3, p: [x + 0.112 * S, by + 0.1 * S, z + 0.034 * S], r: 1.3, pal: P3('#1f2937'), a: a });
+          it.push({ k: 'ln', a: [x - 0.066 * S, by + 0.03 * S, z], b: [x - 0.1 * S, by - 0.005 * S + (REDUCED ? 0 : 0.015 * Math.sin(ph * 1.3)), z], col: rgba(hex(dk), a), w: 1.8 });
+          it.push({ k: 'pt', p: [x - 0.008 * S, by + 0.03 * S, z + 0.052 * S], r: 3.4 * S, pal: P3('#f2b84b'), a: a });
+        }
+        var scanned = 0, caught = 0, gaps = [], stack = 0, sx = 1.62, sz = 0.46;
+        for (i = 0; i < N; i++) {
+          var m = ex[i], u = u0 - i * GAP, name = s.PAT[m.pi], np2 = NP(m.node), xp = XP(m.exit);
+          if (u >= 2200) { scanned++; if (m.caught) caught++; else if (gaps.indexOf(name) < 0) gaps.push(name); }
+          if (!m.caught && u >= 3800) stack++;
+          if (rd === -1 || u < 0) continue;
+          var P = np2, al = 1, ph = u * 0.018, tag = name, tcol = '#4b5c72', yb = 0;
+          if (u < 1600) { var w0 = ease(u / 1600); P = lerp3(V, np2, w0); al = Math.min(1, u / 250); yb = 0.012 * Math.abs(Math.sin(ph)); }
+          else if (u < 2200) { ph = 0; }
+          else if (m.caught) {
+            var c2 = Math.min(1, (u - 2200) / 800); ph = u * 0.03; al = Math.max(0, 1 - c2 * c2); yb = 0.12 * Math.sin(Math.PI * Math.min(1, c2 * 1.4));
+            tag = '\u2713 caught'; tcol = '#15803d';
+          } else if (u < 3300) {
+            var w1 = (u - 2200) / 1100; P = lerp3(np2, xp, w1); yb = 0.06 * Math.abs(Math.sin(w1 * Math.PI * 3));
+            tag = '\u2717 missed'; tcol = '#dc2626';
+          } else {
+            var w2 = Math.min(1, (u - 3300) / 500); P = xp; al = 1 - w2; tag = '\u2717 missed'; tcol = '#dc2626';
+            if (w2 < 1) {
+              var cp = lerp3([xp[0], floor + 0.2, xp[2]], [sx, floor + 0.02 + stack * 0.022, sz], ease(w2));
+              cp[1] += 0.15 * Math.sin(Math.PI * w2);
+              it.push({ k: 'box', layer: 4, min: [cp[0] - 0.08, cp[1], cp[2] - 0.055], max: [cp[0] + 0.08, cp[1] + 0.018, cp[2] + 0.055], pal: P3('#fde68a') });
+            }
+          }
+          if (al <= 0) continue;
+          var X = P[0] - 0.04 * S, Z = P[2];
+          it.push({ k: 'pl', layer: 1, zb: 0.02, pts: ring([X, floor + 0.003, Z], 0.075, 12, 'xz'), closed: true, fill: 'rgba(40,50,70,' + (0.12 * al) + ')' });
+          mule(X, floor + yb, Z, ph, al);
+          it.push({ k: 'txt', layer: 6, p: [X + 0.03, floor + yb + 0.34, Z], text: tag, size: 7.5, weight: 600, col: tcol, alpha: al });
+        }
+        // the targeted training data: missed patterns pile up, then feed the retrain
+        var shown = stack;
+        if (retr >= 0) {
+          var n0 = s.ex[0].filter(function (mm) { return !mm.caught; }).length, gone = 0;
+          for (k = 0; k < n0; k++) {
+            var fk = clamp((retr * 1.25 - k * 0.12) / 0.45, 0, 1);
+            if (fk >= 1) { gone++; continue; }
+            if (fk <= 0) continue;
+            gone++;
+            var fp = lerp3([sx, floor + (n0 - 1 - k) * 0.022, sz], [LX, lensY - 0.06, LZ], ease(fk));
+            fp[1] += 0.2 * Math.sin(Math.PI * fk);
+            it.push({ k: 'box', layer: 4, min: [fp[0] - 0.07, fp[1], fp[2] - 0.05], max: [fp[0] + 0.07, fp[1] + 0.016, fp[2] + 0.05], pal: P3(k % 2 ? '#c7f0dc' : '#fde68a'), a: 1 - fk * 0.5 });
+          }
+          shown = Math.max(0, n0 - gone);
+        }
+        for (k = 0; k < shown; k++) it.push({ k: 'box', layer: 2, min: [sx - 0.08, floor + k * 0.022, sz - 0.055], max: [sx + 0.08, floor + 0.018 + k * 0.022, sz + 0.055], pal: P3(k % 2 ? '#c7f0dc' : '#fde68a') });
+        it.push({ k: 'txt', layer: 6, p: [sx, floor - 0.13, sz], text: 'training data', size: 8.5, weight: 600, col: '#4b5c72' });
+        if (shown) it.push({ k: 'txt', layer: 6, p: [sx, floor + 0.09 + shown * 0.022, sz], text: '+' + shown, size: 9, weight: 700, col: '#b7791f' });
+        // the report card
+        var gcx = 1.66, gz = -0.6, g0 = floor - 0.04, g1 = floor + 0.86, gw = 0.28;
+        it.push({ k: 'poly', layer: 2, pts: [[gcx - gw, g0, gz], [gcx + gw, g0, gz], [gcx + gw, g1, gz], [gcx - gw, g1, gz]], fill: '#ffffff', stroke: '#c9d8e6', sw: 1.2 });
+        var first = s.ex[0].filter(function (mm) { return mm.caught; }).length;
+        if (rd === -1) { scanned = N; caught = first; gaps = []; s.ex[0].forEach(function (mm) { var nm = s.PAT[mm.pi]; if (!mm.caught && gaps.indexOf(nm) < 0) gaps.push(nm); }); }
+        it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.07, gz + 0.01], text: rd === 1 ? 'exam 2' : 'exam 1', size: 8, weight: 600, col: '#6b7a90' });
+        var ratio = scanned ? caught / scanned : 1;
+        it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.23, gz + 0.01], text: caught + '/' + scanned, size: 14, weight: 700, col: !scanned ? '#94a3b8' : (ratio >= 0.8 ? '#15803d' : '#b45309') });
+        if (rd === 1) it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.36, gz + 0.01], text: 'was ' + first + '/' + N, size: 7.5, weight: 600, col: '#94a3b8' });
+        it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.48, gz + 0.01], text: 'gaps', size: 8, weight: 600, col: '#6b7a90' });
+        if (!gaps.length && scanned) it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.59, gz + 0.01], text: 'none yet', size: 8, weight: 600, col: '#15803d' });
+        gaps.slice(0, 2).forEach(function (gn, gi) { it.push({ k: 'txt', layer: 6, p: [gcx, g1 - 0.59 - gi * 0.1, gz + 0.01], text: gn, size: 8, weight: 700, col: '#dc2626' }); });
+        var cw = api.v && api.v.w ? api.v.w : 516, ts = clamp(cw / 516, 0.78, 1);
+        if (cw < 420) it = it.filter(function (o) { return !(o.k === 'txt' && o.text === 'wallet flow on Solana'); });
+        if (ts < 1) it.forEach(function (o) { if (o.k === 'txt') o.size = o.size * ts; });
+        return it;
+      }
+    },
+
     lean: {
       pitch: 0.16, spanX: 3.5, spanY: 2.1,
       init: function (s) {
@@ -3095,7 +3298,8 @@
     lean: [-2.43, 2.032, -0.797, 0.844],
     dca: [-1.959, 2.11, -0.891, 0.85],
     press: [-1.96, 1.847, -0.156, 0.98],
-    experience: [-1.25, 1.199, -0.822, 1.043]
+    experience: [-1.25, 1.199, -0.822, 1.043],
+    mule: [-1.73, 2.0, -0.75, 0.95]
   };
   for (var ek in EXT) if (EXT.hasOwnProperty(ek) && SCENES[ek]) SCENES[ek].ext = EXT[ek];
 
