@@ -1751,7 +1751,247 @@
 
 
 
+  // a game-style progress bar; above it the current step, which turns into an achievement as each step lands
+  function kDrawHUD(ctx, x, y, kq, o) {
+    var sc = o.sc || 1, W = 200 * sc, H = 9 * sc, n = o.n, f = clamp(o.f, 0, 1), aa = clamp(o.achA || 0, 0, 1);
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha *= o.al;
+    var base = ctx.globalAlpha;
+    ctx.fillStyle = 'rgba(19,33,58,0.82)'; kRoundRect(ctx, -W / 2 - 4 * sc, -H / 2 - 4 * sc, W + 8 * sc, H + 8 * sc, (H + 8 * sc) / 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; kRoundRect(ctx, -W / 2, -H / 2, W, H, H / 2); ctx.fill();
+    var g = ctx.createLinearGradient(-W / 2, 0, W / 2, 0); g.addColorStop(0, '#38e1ff'); g.addColorStop(0.55, '#8b7bff'); g.addColorStop(1, '#ff5fa2');
+    if (f > 0.001) {
+      ctx.fillStyle = g; kRoundRect(ctx, -W / 2, -H / 2, Math.max(H, W * f), H, H / 2); ctx.fill();
+      ctx.shadowColor = '#8fe9ff'; ctx.shadowBlur = 10 * sc; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-W / 2 + Math.max(H / 2, W * f - H / 2), 0, H * 0.42, 0, 6.2832); ctx.fill(); ctx.shadowBlur = 0;
+    }
+    for (var i = 1; i < n; i++) { var sx = -W / 2 + W * i / n; ctx.fillStyle = i / n <= f ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.arc(sx, 0, 1.6 * sc, 0, 6.2832); ctx.fill(); }
+    // the step label
+    if (aa < 0.99) {
+      ctx.globalAlpha = base * (1 - aa);
+      ctx.font = '700 ' + Math.round(9.5 * sc) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var tw = ctx.measureText(o.label).width + 16 * sc;
+      ctx.fillStyle = 'rgba(19,33,58,0.82)'; kRoundRect(ctx, -tw / 2, -H / 2 - 25 * sc, tw, 17 * sc, 8.5 * sc); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillText(o.label, 0, -H / 2 - 16.5 * sc);
+    }
+    // or the achievement that just unlocked
+    if (aa > 0.01) {
+      ctx.globalAlpha = base * aa;
+      var AW = 150 * sc, AH = 30 * sc, ay = -H / 2 - 9 * sc - AH / 2 - (1 - aa) * 6 * sc;
+      ctx.shadowColor = 'rgba(10,20,40,0.35)'; ctx.shadowBlur = 10 * sc; ctx.shadowOffsetY = 2 * sc;
+      ctx.fillStyle = 'rgba(19,33,58,0.94)'; kRoundRect(ctx, -AW / 2, ay - AH / 2, AW, AH, 9 * sc); ctx.fill();
+      ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = 'rgba(255,209,102,0.8)'; ctx.lineWidth = 1.2; kRoundRect(ctx, -AW / 2, ay - AH / 2, AW, AH, 9 * sc); ctx.stroke();
+      var cx = -AW / 2 + 16 * sc;
+      ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, ay, 10 * sc, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#7a5300'; ctx.beginPath();
+      ctx.moveTo(cx - 4.6 * sc, ay - 4.6 * sc); ctx.lineTo(cx + 4.6 * sc, ay - 4.6 * sc); ctx.quadraticCurveTo(cx + 4.6 * sc, ay + 2.6 * sc, cx, ay + 2.6 * sc); ctx.quadraticCurveTo(cx - 4.6 * sc, ay + 2.6 * sc, cx - 4.6 * sc, ay - 4.6 * sc); ctx.fill();
+      ctx.fillRect(cx - 1.1 * sc, ay + 2.6 * sc, 2.2 * sc, 2.3 * sc); ctx.fillRect(cx - 3.2 * sc, ay + 4.7 * sc, 6.4 * sc, 1.7 * sc);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = '600 ' + Math.round(7.2 * sc) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.fillText('Achievement unlocked', cx + 15 * sc, ay - 6 * sc);
+      ctx.fillStyle = '#ffffff'; ctx.font = '700 ' + Math.round(9.2 * sc) + 'px "IBM Plex Sans", system-ui, sans-serif'; ctx.fillText(o.ach || '', cx + 15 * sc, ay + 6 * sc);
+    }
+    ctx.restore();
+  }
+  // an image the site owner supplies, drawn at a fixed height if it loaded
+  function kDrawImg(ctx, x, y, kq, o) {
+    var im = o.img;
+    if (!im || !im.complete || !im.naturalWidth) return;
+    var h = o.h, w = h * im.naturalWidth / im.naturalHeight;
+    ctx.save(); ctx.globalAlpha *= o.al == null ? 1 : o.al; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.restore();
+  }
+  // lock-on brackets around a point
+  function kDrawReticle(ctx, x, y, kq, o) {
+    if (!(o.al > 0.01)) return;
+    var R = o.size, a = o.rot || 0;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha *= Math.min(1, o.al);
+    ctx.strokeStyle = o.c || '#ff4d5e'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (var q = 0; q < 4; q++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(R, R * 0.45); ctx.lineTo(R, R); ctx.lineTo(R * 0.45, R); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // a generic game controller, drawn flat
+  function kDrawPad(ctx, x, y, kq, o) {
+    var R = o.size;
+    ctx.save(); ctx.translate(x, y);
+    ctx.shadowColor = 'rgba(19,41,75,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#2b3a52';
+    ctx.beginPath();
+    ctx.moveTo(-R * 1.2, -R * 0.45); ctx.quadraticCurveTo(0, -R * 0.62, R * 1.2, -R * 0.45);
+    ctx.quadraticCurveTo(R * 1.75, -R * 0.3, R * 1.65, R * 0.55); ctx.quadraticCurveTo(R * 1.55, R * 0.95, R * 1.2, R * 0.75);
+    ctx.quadraticCurveTo(R * 0.85, R * 0.4, R * 0.45, R * 0.4); ctx.lineTo(-R * 0.45, R * 0.4);
+    ctx.quadraticCurveTo(-R * 0.85, R * 0.4, -R * 1.2, R * 0.75); ctx.quadraticCurveTo(-R * 1.55, R * 0.95, -R * 1.65, R * 0.55);
+    ctx.quadraticCurveTo(-R * 1.75, -R * 0.3, -R * 1.2, -R * 0.45); ctx.closePath(); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.fillStyle = '#dbe4ef';
+    ctx.fillRect(-R * 1.08, -R * 0.12, R * 0.5, R * 0.16); ctx.fillRect(-R * 0.91, -R * 0.29, R * 0.16, R * 0.5);
+    [['#4f86d1', 0.95, -0.27], ['#e9a23b', 1.22, -0.02], ['#2a9d8f', 0.68, -0.02], ['#e5484d', 0.95, 0.23]].forEach(function (b, bi) {
+      var lit = o.flash != null && o.flash % 4 === bi;
+      if (lit) { ctx.shadowColor = b[0]; ctx.shadowBlur = R * 0.9; }
+      ctx.fillStyle = b[0]; ctx.beginPath(); ctx.arc(R * b[1], R * b[2], R * (lit ? 0.17 : 0.13), 0, 6.2832); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)';
+    });
+    ctx.fillStyle = '#4b5c72'; [[-0.35, 0.18], [0.35, 0.18]].forEach(function (s) { ctx.beginPath(); ctx.arc(R * s[0], R * s[1], R * 0.17, 0, 6.2832); ctx.fill(); });
+    ctx.restore();
+  }
+
   var PROJECT_SCENES = {
+    playerlab: {
+      pitch: 0.4, spanX: 3.6, spanY: 2.1,
+      init: function (s) {
+        var r = rng(29), i;
+        s.l0 = null; s.P = []; s.CF = [];
+        for (i = 0; i < 64; i++) {
+          var out = i < 6, a = (r() - 0.5) * 2.2, b = (r() - 0.5) * 0.7, c = (r() - 0.5) * 0.35;
+          if (out) { var ang = r() * 6.2832; a = Math.cos(ang) * (1.3 + r() * 0.25); b = Math.sin(ang) * (0.8 + r() * 0.2); c = (r() - 0.5) * 0.6; }
+          s.P.push({ pc: [a, b, c], out: out, cls: a + 0.6 * b > 0.1 ? 1 : 0, ph: r() * 6.28 });
+        }
+        for (i = 0; i < 26; i++) s.CF.push({ x: 1.06 + r() * 0.72, z: -0.3 + r() * 0.5, v: 0.35 + r() * 0.5, d: r() * 0.25, c: ['#38e1ff', '#ff5fa2', '#ffd166', '#8b7bff', '#2a9d8f'][i % 5] });
+        s.BARS = [0.55, 0.82, 0.42, 0.95];
+        try { s.logo = new Image(); s.logo.src = 'rockstar-logo.png'; } catch (e) { s.logo = null; }
+      },
+      tap: function (s, e) { s.l0 = e.t; },
+      build: function (s, api) {
+        var it = [], floor = -0.55, t = REDUCED ? 0 : api.t, LOOP = 13000, el = kLoop(s, api, LOOP, 10400), i, j, rr;
+        var vis = 1 - (!REDUCED && el > 12100 ? kPh(el, 12100, LOOP) : 0), cw = api.v && api.v.w ? api.v.w : 474, ts = clamp(cw / 474, 0.66, 1);
+        kStage(it, -1.92, 1.92, -0.52, 0.44, floor);
+        // a neon edge and a faint grid turn the stage into an arena
+        var glow = REDUCED ? 0.7 : 0.55 + 0.25 * Math.sin(t * 0.003);
+        var EDGE = [[-1.92, floor + 0.002, 0.44], [1.92, floor + 0.002, 0.44], [1.92, floor + 0.002, -0.52], [-1.92, floor + 0.002, -0.52], [-1.92, floor + 0.002, 0.44]];
+        it.push({ k: 'pl', layer: 0, zb: 2, pts: EDGE, col: 'rgba(56,225,255,' + (0.18 * glow).toFixed(3) + ')', w: 6 });
+        it.push({ k: 'pl', layer: 0, zb: 2.01, pts: EDGE, col: 'rgba(56,225,255,' + (0.9 * glow).toFixed(3) + ')', w: 1.4 });
+        for (i = 1; i < 12; i++) it.push({ k: 'ln', layer: 0, zb: 1, a: [-1.92 + i * 0.32, floor + 0.002, -0.52], b: [-1.92 + i * 0.32, floor + 0.002, 0.44], col: 'rgba(56,225,255,0.13)', w: 1 });
+        for (i = 1; i < 4; i++) it.push({ k: 'ln', layer: 0, zb: 1, a: [-1.92, floor + 0.002, -0.52 + i * 0.24], b: [1.92, floor + 0.002, -0.52 + i * 0.24], col: 'rgba(56,225,255,0.13)', w: 1 });
+        // three tables slide together and join on their shared keys
+        var TCOL = ['#4f86d1', '#e9a23b', '#2a9d8f'], TW = 0.42, TH = 0.36, tz = -0.25, jk = REDUCED ? 1 : ease(kPh(el, 600, 1800));
+        var START = [[-1.74, 0.3], [-1.56, 0.0], [-1.38, -0.2]], JOIN = [[-1.74, 0.14], [-1.32, 0.14], [-0.9, 0.14]];
+        for (j = 0; j < 3; j++) {
+          var x0 = lerp(START[j][0], JOIN[j][0], jk), yT = lerp(START[j][1], JOIN[j][1], jk), x1 = x0 + TW, y0 = yT - TH, zj = tz + j * 0.004;
+          it.push({ k: 'poly', layer: 1, zb: j * 0.01, pts: [[x0, y0, zj], [x1, y0, zj], [x1, yT, zj], [x0, yT, zj]], fill: 'rgba(255,255,255,0.97)', stroke: 'rgba(56,225,255,0.65)', sw: 1.2 });
+          it.push({ k: 'poly', layer: 1, zb: j * 0.01 + 0.002, pts: [[x0, yT - 0.075, zj + 0.002], [x1, yT - 0.075, zj + 0.002], [x1, yT, zj + 0.002], [x0, yT, zj + 0.002]], fill: TCOL[j] });
+          for (rr = 1; rr <= 4; rr++) {
+            var ry = yT - 0.075 - rr * 0.0625;
+            it.push({ k: 'ln', layer: 1, zb: j * 0.01 + 0.003, a: [x0 + 0.03, ry, zj + 0.003], b: [x1 - 0.03, ry, zj + 0.003], col: 'rgba(150,172,200,0.45)', w: 0.8 });
+            it.push({ k: 'ln', layer: 1, zb: j * 0.01 + 0.004, a: [x0 + 0.05, ry + 0.031, zj + 0.004], b: [x0 + 0.13 + ((rr * 7 + j * 3) % 5) * 0.045, ry + 0.031, zj + 0.004], col: rgba(hex(TCOL[j]), 0.6), w: 2.4 });
+          }
+        }
+        if (!REDUCED && el > 400 && el < 1900) {
+          var shx = lerp(-1.8, -0.4, kPh(el, 400, 1900));
+          it.push({ k: 'poly', layer: 1, zb: 0.05, pts: [[shx - 0.05, -0.25, tz + 0.02], [shx + 0.05, -0.25, tz + 0.02], [shx + 0.13, 0.35, tz + 0.02], [shx + 0.03, 0.35, tz + 0.02]], fill: 'rgba(255,255,255,0.45)' });
+        }
+        if (!REDUCED && jk > 0.95 && el < 2700) {
+          var kl = kPh(el, 1800, 2100) * (1 - kPh(el, 2400, 2700));
+          for (rr = 1; rr <= 4; rr++) { var ky = JOIN[0][1] - 0.075 - rr * 0.0625 + 0.031; kBeam(it, [[JOIN[0][0] + 0.03, ky, tz + 0.02], [JOIN[2][0] + TW - 0.03, ky, tz + 0.02]], '#f5b700', kl * 0.85, 1.2, 2); }
+        }
+        // the data turns into a glowing cloud, PCA lines it up and the outliers get locked on
+        var CX = 0.26, CY = -0.02, CZ = 0.05, SC = 0.36, SRC = [JOIN[2][0] + TW, -0.04, tz];
+        var fly = REDUCED ? 1 : kPh(el, 2000, 3300), rot = (1 - (REDUCED ? 1 : ease(kPh(el, 3500, 4600)))) * 0.75, cr = Math.cos(rot), sr = Math.sin(rot);
+        var outl = REDUCED ? 1 : kPh(el, 4700, 5300), mlk = REDUCED ? 1 : ease(kPh(el, 5600, 6800));
+        s.P.forEach(function (p, pi) {
+          var a = p.pc[0], b = p.pc[1], c = p.pc[2], x = (a * cr - b * sr) * SC, y = (a * sr + b * cr) * SC * 0.9, z = c * SC;
+          var tgt = [CX + x, CY + y + (REDUCED ? 0 : Math.sin(t * 0.0015 + p.ph) * 0.008), CZ + z], fk = clamp(fly * 1.6 - (pi / 64) * 0.6, 0, 1);
+          if (fk <= 0) return;
+          var col = p.out && outl > 0 ? hex('#ff4d5e') : mix(hex('#7fb2e6'), hex(p.cls ? '#22c3a6' : '#9b7bff'), mlk), pos;
+          if (fk >= 1) pos = tgt;
+          else { var path = kArc(SRC, tgt, 0.25, 14), part = kPart(path, ease(fk)); pos = part[part.length - 1]; kBeam(it, part.slice(Math.max(0, part.length - 5)), col, 0.45, 1, 2); }
+          it.push({ k: 'pt', layer: 3, p: pos, r: p.out ? 3.4 : 2.8, pal: palFrom(col), hl: 0.35, a: vis });
+          if (p.out && outl > 0) {
+            it.push({ k: 'sprite', layer: 6, p: pos, size: 7 + (1 - outl) * 8, c: '#ff4d5e', al: outl * vis, rot: REDUCED ? 0 : t * 0.002 + p.ph, draw: kDrawReticle });
+            if (!REDUCED) { var pz = (t * 0.001 + p.ph) % 1; kPulse(it, pos, 0.04 + 0.06 * pz, '#ff4d5e', outl * 0.6 * (1 - pz) * vis, 'xy'); }
+          }
+        });
+        var ax = (REDUCED ? 1 : kPh(el, 4000, 4700)) * vis;
+        if (ax > 0.01) {
+          kBeam(it, [[CX - 1.2 * SC, CY, CZ], [CX + 1.2 * SC, CY, CZ]], '#38e1ff', ax, 1.7, 2);
+          kBeam(it, [[CX, CY - 0.68 * SC, CZ], [CX, CY + 0.68 * SC, CZ]], '#ffb347', ax, 1.7, 2);
+          it.push({ k: 'txt', layer: 6, p: [CX + 1.2 * SC + 0.13, CY, CZ], text: 'PC1', size: 8, weight: 700, col: '#1fa9c9', alpha: ax });
+          it.push({ k: 'txt', layer: 6, p: [CX - 0.13, CY + 0.68 * SC + 0.02, CZ], text: 'PC2', size: 8, weight: 700, col: '#d9821b', alpha: ax });
+        }
+        if (mlk > 0.01) {
+          var A0 = [CX + 0.7 * SC, CY - 1.0 * SC * 0.9], A1 = [CX - 0.5 * SC, CY + 1.0 * SC * 0.9];
+          it.push({ k: 'poly', layer: 2, pts: [[A0[0], A0[1], CZ - 0.22], [A1[0], A1[1], CZ - 0.22], [A1[0], A1[1], CZ + 0.22], [A0[0], A0[1], CZ + 0.22]],
+            fill: 'rgba(155,123,255,' + (0.16 * mlk * vis).toFixed(3) + ')', stroke: 'rgba(155,123,255,' + (0.6 * mlk * vis).toFixed(3) + ')', sw: 1 });
+          if (!REDUCED) { var sh = (t * 0.0007) % 1; kBeam(it, [[lerp(A0[0], A1[0], sh), lerp(A0[1], A1[1], sh), CZ - 0.22], [lerp(A0[0], A1[0], sh), lerp(A0[1], A1[1], sh), CZ + 0.22]], '#c4b5ff', 0.8 * mlk * vis, 1.4, 3); }
+        }
+        // the big screen shows a different chart at every step, and the insights at the end
+        var SX0 = 1.04, SX1 = 1.8, SY0 = floor + 0.38, SY1 = floor + 0.94, SZ = -0.32, pk = REDUCED ? 1 : kPh(el, 7200, 8600);
+        it.push({ k: 'box', min: [1.4, floor, SZ - 0.05], max: [1.44, SY0, SZ - 0.01], pal: P3('#8b95a7') });
+        it.push({ k: 'box', min: [SX0 - 0.03, SY0 - 0.03, SZ - 0.06], max: [SX1 + 0.03, SY1 + 0.03, SZ - 0.02], pal: P3('#22314a') });
+        it.push({ k: 'poly', layer: 1, pts: [[SX0, SY0, SZ], [SX1, SY0, SZ], [SX1, SY1, SZ], [SX0, SY1, SZ]], fill: '#f7fafc', stroke: 'rgba(56,225,255,0.6)', sw: 1.6 });
+        var GX0 = SX0 + 0.07, GX1 = SX1 - 0.07, GY0 = SY0 + 0.06, GY1 = SY1 - 0.13, Z1 = SZ + 0.004, Z2 = SZ + 0.006;
+        function gx(u) { return lerp(GX0, GX1, u); }
+        function gy(v) { return lerp(GY0, GY1, v); }
+        function bar(u0, u1, v, col, a2) { if (v > 0.002) it.push({ k: 'poly', layer: 2, pts: [[gx(u0), gy(0), Z1], [gx(u1), gy(0), Z1], [gx(u1), gy(v), Z1], [gx(u0), gy(v), Z1]], fill: rgba(hex(col), a2 == null ? 1 : a2) }); }
+        var CH = [['raw data', 0, 2000], ['distribution', 2000, 3500], ['scree plot', 3500, 4700], ['outliers', 4700, 5600], ['ROC curve', 5600, 7200], ['insights', 7200, 99999]];
+        var ci = 0;
+        for (i = 0; i < CH.length; i++) if (el >= CH[i][1]) ci = i;
+        if (REDUCED) ci = 5;
+        var cin = REDUCED ? 1 : clamp((el - CH[ci][1]) / 450, 0, 1), ca = REDUCED ? 1 : Math.min(1, cin * 2);
+        it.push({ k: 'txt', layer: 3, p: [SX0 + 0.08, SY1 - 0.06, Z2], text: CH[ci][0], size: 7.5, weight: 700, col: '#44546a', align: 'left', alpha: ca });
+        it.push({ k: 'ln', layer: 2, a: [gx(0), gy(0), Z1], b: [gx(1), gy(0), Z1], col: 'rgba(120,135,155,0.6)', w: 1 });
+        if (ci === 0) {
+          var lp = [];
+          for (i = 0; i <= 14; i++) { var u = i / 14; if (u <= cin * 1.05) lp.push([gx(u), gy(0.25 + 0.5 * (0.5 + 0.3 * Math.sin(i * 1.3) + 0.15 * Math.sin(i * 3.1 + 1))), Z2]); }
+          if (lp.length > 1) kBeam(it, lp, '#38b2e6', ca, 1.6, 2);
+        } else if (ci === 1) {
+          [0.12, 0.3, 0.55, 0.85, 0.95, 0.7, 0.42, 0.2, 0.08].forEach(function (v, bi) { bar(bi / 9 + 0.01, (bi + 1) / 9 - 0.01, v * ease(clamp(cin * 1.8 - bi * 0.08, 0, 1)), '#22c3a6'); });
+          var kd = [];
+          for (i = 0; i <= 20; i++) { var u2 = i / 20; kd.push([gx(u2), gy(0.02 + 0.93 * Math.exp(-Math.pow((u2 - 0.47) / 0.2, 2))), Z2]); }
+          kBeam(it, kPart(kd, cin), '#ff8a3d', ca, 1.5, 2);
+        } else if (ci === 2) {
+          var SV = [0.95, 0.52, 0.26, 0.14, 0.08, 0.05], tops = [];
+          SV.forEach(function (v, bi) { var u0 = bi / 6 + 0.03, u1 = (bi + 1) / 6 - 0.03, hv = v * ease(clamp(cin * 1.8 - bi * 0.1, 0, 1)); bar(u0, u1, hv, bi < 2 ? '#38b2e6' : '#9fb3c8'); tops.push([gx((u0 + u1) / 2), gy(hv) + 0.01, Z2]); });
+          kBeam(it, tops, '#ffb347', ca, 1.4, 2);
+          it.push({ k: 'pt', layer: 3, p: tops[1], r: 3, pal: P3('#ffb347'), a: ca });
+        } else if (ci === 3) {
+          [[0.2, 0.32, 0.5, 0.66], [0.5, 0.22, 0.42, 0.6], [0.8, 0.36, 0.52, 0.7]].forEach(function (bx2, bi) {
+            var cu = bx2[0], g2 = ease(clamp(cin * 1.8 - bi * 0.12, 0, 1)), mid = bx2[2];
+            var q1 = lerp(mid, bx2[1], g2), q3 = lerp(mid, bx2[3], g2);
+            it.push({ k: 'poly', layer: 2, pts: [[gx(cu - 0.08), gy(q1), Z1], [gx(cu + 0.08), gy(q1), Z1], [gx(cu + 0.08), gy(q3), Z1], [gx(cu - 0.08), gy(q3), Z1]], fill: 'rgba(56,178,230,0.3)', stroke: '#38b2e6', sw: 1.2 });
+            it.push({ k: 'ln', layer: 2, a: [gx(cu - 0.08), gy(mid), Z2], b: [gx(cu + 0.08), gy(mid), Z2], col: '#1f6f9f', w: 1.6 });
+            it.push({ k: 'ln', layer: 2, a: [gx(cu), gy(q1), Z2], b: [gx(cu), gy(lerp(mid, 0.08, g2)), Z2], col: '#38b2e6', w: 1 });
+            it.push({ k: 'ln', layer: 2, a: [gx(cu), gy(q3), Z2], b: [gx(cu), gy(lerp(mid, 0.86, g2)), Z2], col: '#38b2e6', w: 1 });
+            if (g2 > 0.8) it.push({ k: 'pt', layer: 3, p: [gx(cu + (bi - 1) * 0.02), gy(bi === 1 ? 0.97 : 0.95), Z2], r: 2.6, pal: P3('#ff4d5e'), a: ca });
+          });
+        } else if (ci === 4) {
+          it.push({ k: 'ln', layer: 2, a: [gx(0), gy(0), Z2], b: [gx(1), gy(1), Z2], col: 'rgba(120,135,155,0.7)', w: 1, dash: [3, 3] });
+          var roc = [], fillp = [[gx(0), gy(0), Z1]];
+          for (i = 0; i <= 18; i++) { var u3 = i / 18; roc.push([gx(u3), gy(Math.pow(u3, 0.32)), Z2]); }
+          var rp = kPart(roc, ease(cin));
+          rp.forEach(function (q) { fillp.push([q[0], q[1], Z1]); });
+          fillp.push([rp[rp.length - 1][0], gy(0), Z1]);
+          if (rp.length > 1) { it.push({ k: 'pl', layer: 2, pts: fillp, closed: true, fill: 'rgba(155,123,255,' + (0.18 * ca).toFixed(3) + ')' }); kBeam(it, rp, '#9b7bff', ca, 1.6, 2); }
+        } else {
+          s.BARS.forEach(function (bv, bi) { bar(0.05 + bi * 0.24, 0.05 + bi * 0.24 + 0.16, bv * 0.85 * ease(clamp(pk * 1.6 - bi * 0.15, 0, 1)), ['#38b2e6', '#22c3a6', '#ffb347', '#9b7bff'][bi]); });
+          if (pk >= 1) kBadge(it, [SX1 - 0.07, SY1 - 0.07, SZ + 0.01], '#22a06b', 'tick', vis, 5);
+        }
+        var cf = REDUCED ? 0 : kPh(el, 8600, 10800);
+        if (cf > 0 && cf < 1) s.CF.forEach(function (q, qi) {
+          var u = clamp((cf - q.d) / 0.75, 0, 1);
+          if (u <= 0 || u >= 1) return;
+          it.push({ k: 'pt', layer: 5, p: [q.x + Math.sin(u * 8 + qi) * 0.03, SY1 + 0.18 - u * q.v * 1.2, q.z], r: 2.2, pal: P3(q.c), a: 1 - u, flat: qi % 2 === 0 });
+        });
+        var hop = REDUCED ? 0 : Math.max(0, Math.sin(kPh(el, 8600, 9600) * Math.PI * 2)) * 0.07;
+        it.push({ k: 'pl', layer: 0, zb: 5, pts: ring([0.9, floor + 0.003, 0.12], 0.07 - hop * 0.2, 12, 'xz'), closed: true, fill: 'rgba(20,30,50,0.16)' });
+        it.push({ k: 'cyl', b: [0.9, floor + hop, 0.12], r: 0.055, h: 0.22, n: 12, pal: P3('#3d93c9') });
+        kHead(it, [0.9, floor + 0.3 + hop, 0.12], 6, { look: 'long', fringe: 1, hair: '#17181d', skin: '#efc9a3' });
+        var point = REDUCED ? 1 : kPh(el, 7600, 8000) * (1 - kPh(el, 11600, 12000));
+        it.push({ k: 'ln', layer: 2, a: [0.95, floor + 0.19 + hop, 0.12], b: [lerp(0.98, 1.1, point), lerp(floor + 0.12, floor + 0.36, point) + hop, lerp(0.12, -0.14, point)], col: '#efc9a3', w: 3 });
+        // a controller whose buttons flash as each step lands, a progress bar and achievements
+        var STEP = [['joining the tables', 500, 2000, 'Tables joined'], ['visualising', 2000, 3500, 'Data visualised'], ['running PCA', 3500, 4700, 'PCA aligned'], ['spotting outliers', 4700, 5600, 'Outliers spotted'], ['training a model', 5600, 7200, 'Model trained'], ['presenting insights', 7200, 12100, 'Insights presented']];
+        var cur = 0;
+        for (i = 0; i < STEP.length; i++) if (el >= STEP[i][1]) cur = i;
+        var prog = REDUCED ? 1 : clamp((el - 500) / (9000 - 500), 0, 1), kick = REDUCED ? 0 : Math.max(0, 1 - (el - STEP[cur][1]) / 260);
+        it.push({ k: 'sprite', layer: 6, p: [-1.31 + kick * 0.012 * Math.sin(api.t * 0.09), 0.56 + (REDUCED ? 0 : Math.sin(api.t * 0.002) * 0.03), -0.25], size: 12, flash: cur, draw: kDrawPad });
+        var achA = 0, achN = '';
+        if (!REDUCED) STEP.forEach(function (st, si) {
+          var done = si === STEP.length - 1 ? 9000 : st[2], ta = kPh(el, done, done + 220) * (1 - kPh(el, done + 1300, done + 1550));
+          if (ta > achA) { achA = ta; achN = st[3]; }
+        });
+        it.push({ k: 'sprite', layer: 7, p: [0.0, 0.84, -0.3], size: 1, text: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', fs: 9, sc: ts, n: STEP.length, f: prog, label: STEP[cur][0], ach: achN, achA: achA, al: vis, draw: kDrawHUD });
+        if (s.logo) it.push({ k: 'sprite', layer: 6, p: [-1.74, 0.56 + (REDUCED ? 0 : Math.sin(api.t * 0.002) * 0.03), -0.25], size: 1, text: 'xxxxxx', fs: 9, img: s.logo, h: 30 * ts, draw: kDrawImg });
+        return it;
+      }
+    },
+
     mule: {
       pitch: 0.5, spanX: 3.5, spanY: 1.6,
       init: function (s) {
@@ -3299,7 +3539,8 @@
     dca: [-1.959, 2.11, -0.891, 0.85],
     press: [-1.96, 1.847, -0.156, 0.98],
     experience: [-1.25, 1.199, -0.822, 1.043],
-    mule: [-1.73, 2.0, -0.75, 0.95]
+    mule: [-1.73, 2.0, -0.75, 0.95],
+    playerlab: [-2.019, 2.019, -1.305, 0.774]
   };
   for (var ek in EXT) if (EXT.hasOwnProperty(ek) && SCENES[ek]) SCENES[ek].ext = EXT[ek];
 
